@@ -41,8 +41,8 @@ pnpm --filter @central-pa-notary/api dev
 Apply the schema to the local D1 used by `wrangler dev` from `apps/api`:
 
 ```bash
-pnpm --filter @central-pa-notary/api exec wrangler d1 migrations apply central-pa-notary --local
-pnpm --filter @central-pa-notary/api exec wrangler d1 execute central-pa-notary --local --file=seeds/0001_defaults_from_spec_v1_2.sql
+pnpm --filter @central-pa-notary/api exec wrangler d1 migrations apply cpn-db --local
+pnpm --filter @central-pa-notary/api exec wrangler d1 execute cpn-db --local --file=seeds/0001_defaults_from_spec_v1_2.sql
 ```
 
 Regenerate the OpenAPI document after changing `apps/api/tools/gen_openapi.py`:

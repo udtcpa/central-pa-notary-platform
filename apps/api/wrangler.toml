@@ -1,4 +1,4 @@
-name = "central-pa-notary-api"
+name = "cpn-api"
 main = "src/index.ts"
 compatibility_date = "2026-11-21"
 compatibility_flags = ["nodejs_compat"]
@@ -11,6 +11,6 @@ EMAIL_ENABLED = "false"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "central-pa-notary"
+database_name = "cpn-db"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
