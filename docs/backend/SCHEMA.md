@@ -57,7 +57,7 @@ Files: `apps/api/migrations/0001_core_customers_auth.sql`, `0002_services_pricin
 ### 0004 financial
 | Table | Purpose | Key rules | Spec |
 |---|---|---|---|
-| `payment_methods` | Display-only methods: `code`, `label`, `enabled` (active flag), `instructions` (customer instructions), `sort_order`. Closed codes `stripe_card`, `tap_to_pay`, `cash`, `zelle`, `venmo`, `x_money`, `cash_app`, `paypal`, `check` | no delete; seeded sort_order 1–9, enabled=1, instructions NULL (Q-FIN-1 resolved); payments and refunds CHECK the same codes; recorded manually; no card data | §15.2, §19 |
+| `payment_methods` | Display-only methods: `code`, `label`, `enabled` (active flag), `instructions` (customer instructions), `payee_handle` (nullable, max 120, added in 0006), `sort_order`. Closed codes `stripe_card`, `tap_to_pay`, `cash`, `zelle`, `venmo`, `x_money`, `cash_app`, `paypal`, `check` | no delete; seeded sort_order 1–9, enabled=1, instructions NULL, payee_handle NULL (Q-FIN-1 resolved); payments and refunds CHECK the same codes; recorded manually; no card data. `payee_handle` is copied into the invoice and receipt payment-method snapshot | §15.2, §19 |
 | `number_sequences` | Start values for invoice/receipt numbers | locked once numbers issued | §15.2 |
 | `documents` | R2 registry for PDFs/signatures/exports (sha256) | append-only | §15.3 |
 | `invoices` | Header snapshot (business version, bill-to/paying party, service date, location), subtotals A–E, total, `corrects_invoice_id`, `accepted_payment_methods_json` | `draft→issued→void`; **gapless** `invoice_number = max+1` at issue (trigger); subtotals must equal lines; enabled payment methods snapshotted as a JSON array at issue and frozen with the invoice; no delete | §15 |

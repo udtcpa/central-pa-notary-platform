@@ -25,7 +25,7 @@ def nullable(s): return {'oneOf': [s, {'type': 'null'}]}
 schemas = {
  'Error': obj({'error': obj({        'code': S(enum=['bad_request','validation_failed','unauthenticated','forbidden','not_found','conflict',
         'idempotency_key_reuse','turnstile_failed','rate_limited','precondition_failed','illegal_transition','immutable_record',
-        'statutory_cap_exceeded','quote_stale','maps_unavailable','link_expired','payload_too_large','internal']),
+        'statutory_cap_exceeded','quote_stale','maps_unavailable','payee_handle_looks_like_account','link_expired','payload_too_large','internal']),
         'message': S(), 'details': {'type': 'object', 'additionalProperties': True}, 'request_id': S(description='Cloudflare ray id for support')},
         ['code','message'])}, ['error']),
  'ServiceType': S(enum=['mobile','public_meetup','ultimate_detailing','ron']),
@@ -175,9 +175,11 @@ schemas = {
         'accepted_payment_methods': arr(ref('PaymentMethod')),
         'status': S(enum=['issued','void']), 'issued_at': TS, 'pdf_url': nullable(S())},
         description='accepted_payment_methods is snapshotted when the receipt is issued and does not change if settings change later.'),
- 'PaymentMethod': obj({'code': method_code(), 'label': S(), 'enabled': B, 'instructions': nullable(S()), 'sort_order': I(minimum=0)},
-        ['code','label','enabled','instructions','sort_order'],
-        description='Display-only setting. Payments are recorded manually. No processor integration and no card data is stored. Seed order: Card via Stripe, Tap to Pay, Cash, Zelle, Venmo, X Money, Cash App, PayPal, Check.'),
+ 'PaymentMethod': obj({'code': method_code(), 'label': S(), 'enabled': B, 'instructions': nullable(S()),
+        'payee_handle': nullable(S(maxLength=120, description='Trimmed handle shown to the customer. Empty becomes null. 10–11 digit phone numbers are allowed. A digit run of 12 or more, or a 13–19 digit run that passes Luhn, is rejected with 422 payee_handle_looks_like_account. Longer than 120 characters is 422 validation_failed.')),
+        'sort_order': I(minimum=0)},
+        ['code','label','enabled','instructions','payee_handle','sort_order'],
+        description='Display-only setting. Payments are recorded manually. No processor integration and no card data is stored. Seed order: Card via Stripe, Tap to Pay, Cash, Zelle, Venmo, X Money, Cash App, PayPal, Check. payee_handle is included in the invoice and receipt accepted_payment_methods snapshot and on those PDFs.'),
  'AdminRequestSummary': obj({'request_id': ULID, 'request_reference': S(), 'admin_url': S(description='https://app.centralpanotary.com/requests/{request_id}'),
         'customer_name': S(), 'service_type': ref('ServiceType'), 'timing_type': ref('TimingType'), 'requested_start_at': nullable(TS),
         'location_display': nullable(S()), 'signer_count': nullable(I()), 'quoted_total_cents': nullable(CENTS), 'quote_is_provisional': B,
@@ -447,7 +449,7 @@ op('get', '/api/portal/receipts/{receipt_id}', 'Portal', 'Receipt detail', 'port
 op('get', '/api/portal/receipts/{receipt_id}/pdf', 'Portal', 'Receipt PDF', 'portal', params=[P('receipt_id')], status='pdf')
 op('get', '/api/portal/requests/{request_id}/receipts', 'Portal', 'Receipts for this request', 'portal', params=[rid], resp=obj({'receipts': arr(ref('Receipt'))}, ['receipts']))
 op('get', '/api/portal/payment-methods', 'Portal', 'Accepted payment methods + instructions (display only; no online payment)', 'portal', resp=obj({'payment_methods': arr(ref('PaymentMethod'))}, ['payment_methods']),
-   desc='Each entry is {code, label, enabled, instructions, sort_order}. Display-only. Payments are recorded manually. No processor integration and no card data is stored.')
+   desc='Each entry is {code, label, enabled, instructions, payee_handle, sort_order}. payee_handle is string or null. Display-only. Payments are recorded manually. No processor integration and no card data is stored.')
 
 # Admin: identity & requests
 op('get', '/api/admin/me', 'Admin', 'Current admin identity and role (from Cloudflare Access JWT + admin_users)', 'admin', R, resp=obj({'user': ref('AdminUser'), 'permissions': arr(S())}))
@@ -567,9 +569,9 @@ op('patch', '/api/admin/settings/locations/{location_id}', 'Admin settings', 'Ed
 op('get', '/api/admin/settings/service-types', 'Admin settings', 'Service types', 'admin', R, resp=obj({'items': arr({'type': 'object'})}))
 op('patch', '/api/admin/settings/service-types/{code}', 'Admin settings', 'Edit display name/description/order/active', 'admin', O, params=[P('code', schema=ref('ServiceType'))], req={'type': 'object'}, resp={'type': 'object'})
 op('get', '/api/admin/settings/payment-methods', 'Admin settings', 'Accepted payment methods (display only)', 'admin', R, resp=obj({'payment_methods': arr(ref('PaymentMethod'))}, ['payment_methods']),
-   desc='Each entry is {code, label, enabled, instructions, sort_order}. Display-only. Payments are recorded manually. No processor integration and no card data is stored.')
+   desc='Each entry is {code, label, enabled, instructions, payee_handle, sort_order}. payee_handle is string or null. Display-only. Payments are recorded manually. No processor integration and no card data is stored.')
 op('put', '/api/admin/settings/payment-methods', 'Admin settings', 'Replace list (codes in use are deactivated, never deleted). No card/bank numbers', 'admin', O, req=obj({'payment_methods': arr(ref('PaymentMethod'))}, ['payment_methods']), resp=obj({'payment_methods': arr(ref('PaymentMethod'))}, ['payment_methods']),
-   desc='Body and response use {code, label, enabled, instructions, sort_order}. Codes are the closed enum on PaymentMethod. A code that payments already use is disabled (enabled=false), never deleted. No card data.')
+   desc='Body and response use {code, label, enabled, instructions, payee_handle, sort_order}. payee_handle is trimmed; empty becomes null; longer than 120 characters is 422 validation_failed. After spaces, dashes, and dots are removed, a digit run of 12 or more, or a 13-19 digit run that passes Luhn, is 422 payee_handle_looks_like_account. 10-11 digit phone numbers are allowed. Codes are the closed enum on PaymentMethod. A code that payments already use is disabled (enabled=false), never deleted. No card data.')
 op('get', '/api/admin/settings/alarm', 'Admin settings', 'Global alarm settings (+ per-device overrides)', 'admin', R, resp=obj({'global': ref('AlarmSettings'), 'devices': {'type': 'object', 'additionalProperties': ref('AlarmSettings')}}))
 op('put', '/api/admin/settings/alarm', 'Admin settings', 'Update global or per-device alarm settings', 'admin', W, req={'allOf': [ref('AlarmSettings'), obj({'device_id': ULID})]}, resp=ref('AlarmSettings'))
 op('get', '/api/admin/settings/feature-flags', 'Admin settings', 'Feature flags (e.g. email_customer_acknowledgment, off by default)', 'admin', R, resp=obj({'items': arr(obj({'key': S(), 'enabled': B, 'description': S()}))}))

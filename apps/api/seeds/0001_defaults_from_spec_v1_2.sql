@@ -80,17 +80,18 @@ Any material changes to the agreed scope or financial obligation will be present
 
 -- Payment methods (display only, Q-FIN-1 closed). Recorded manually. No processor integration. No card data.
 -- sort_order 1-9, enabled=1 (active), instructions NULL (customer instructions not provided yet).
--- {code, label, enabled, instructions, sort_order} in display order. Codes are stripe_card, not card_stripe.
-INSERT INTO payment_methods (code, label, enabled, instructions, sort_order, updated_at) VALUES
-  ('stripe_card', 'Card via Stripe', 1, NULL, 1, '2026-11-21T06:00:00.000Z'),
-  ('tap_to_pay', 'Tap to Pay', 1, NULL, 2, '2026-11-21T06:00:00.000Z'),
-  ('cash', 'Cash', 1, NULL, 3, '2026-11-21T06:00:00.000Z'),
-  ('zelle', 'Zelle', 1, NULL, 4, '2026-11-21T06:00:00.000Z'),
-  ('venmo', 'Venmo', 1, NULL, 5, '2026-11-21T06:00:00.000Z'),
-  ('x_money', 'X Money', 1, NULL, 6, '2026-11-21T06:00:00.000Z'),
-  ('cash_app', 'Cash App', 1, NULL, 7, '2026-11-21T06:00:00.000Z'),
-  ('paypal', 'PayPal', 1, NULL, 8, '2026-11-21T06:00:00.000Z'),
-  ('check', 'Check', 1, NULL, 9, '2026-11-21T06:00:00.000Z');
+-- {code, label, enabled, instructions, payee_handle, sort_order} in display order.
+-- Codes are stripe_card, not card_stripe. payee_handle is NULL on every default row.
+INSERT INTO payment_methods (code, label, enabled, instructions, payee_handle, sort_order, updated_at) VALUES
+  ('stripe_card', 'Card via Stripe', 1, NULL, NULL, 1, '2026-11-21T06:00:00.000Z'),
+  ('tap_to_pay', 'Tap to Pay', 1, NULL, NULL, 2, '2026-11-21T06:00:00.000Z'),
+  ('cash', 'Cash', 1, NULL, NULL, 3, '2026-11-21T06:00:00.000Z'),
+  ('zelle', 'Zelle', 1, NULL, NULL, 4, '2026-11-21T06:00:00.000Z'),
+  ('venmo', 'Venmo', 1, NULL, NULL, 5, '2026-11-21T06:00:00.000Z'),
+  ('x_money', 'X Money', 1, NULL, NULL, 6, '2026-11-21T06:00:00.000Z'),
+  ('cash_app', 'Cash App', 1, NULL, NULL, 7, '2026-11-21T06:00:00.000Z'),
+  ('paypal', 'PayPal', 1, NULL, NULL, 8, '2026-11-21T06:00:00.000Z'),
+  ('check', 'Check', 1, NULL, NULL, 9, '2026-11-21T06:00:00.000Z');
 
 -- Maps daily caps (Q-MAPS-1). usage_date 'template' is the configured cap, not a calendar day.
 -- The Worker copies daily_cap onto each America/New_York day and does not count the template row.

@@ -2,7 +2,7 @@
 """Smoke tests: apply migrations + seed to a fresh SQLite DB and prove the hard rules hold.
 Run:  python3 tests/smoke_test.py   (exit code 0 = all pass)
 """
-import sqlite3, glob, sys, os, re
+import sqlite3, glob, sys, os, re, json, subprocess
 try:
     import yaml
 except ImportError:
@@ -187,6 +187,8 @@ check('view shows v3 accepted relying on A3', one("SELECT quote_version_id, effe
 print('\n[financial]')
 check('seeded payment methods in display order', [r[0] for r in db.execute("SELECT code FROM payment_methods ORDER BY sort_order")] == ['stripe_card','tap_to_pay','cash','zelle','venmo','x_money','cash_app','paypal','check'])
 check('payment methods enabled, instructions null', one("SELECT count(*) FROM payment_methods WHERE enabled=1 AND instructions IS NULL")[0] == 9)
+check('seeded payee_handle is null', one("SELECT count(*) FROM payment_methods WHERE payee_handle IS NULL")[0] == 9)
+bad('payee_handle longer than 120 rejected by the database', "UPDATE payment_methods SET payee_handle=? WHERE code='cash'", 'h'*121, expect='CHECK')
 bad('invalid payment method code rejected', "INSERT INTO payment_methods (code,label,enabled,sort_order,updated_at) VALUES ('other','Other',1,99,?)", T0, expect='CHECK')
 INV = """INSERT INTO invoices (id,request_id,customer_id,quote_version_id,statutory_fee_schedule_id,business_settings_version_id,bill_to_name,customer_name,
          subtotal_statutory_cents,subtotal_travel_coordination_cents,total_cents,created_at,created_by,idempotency_key) VALUES (?,'R1','C1','V3','01JDEFAULTSTATSCHEDULE0001','01JDEFAULTBUSINESS00000001','Pat Doe','Pat Doe',?,?,?,?,'U_OWNER',?)"""
@@ -195,12 +197,13 @@ ILI = "INSERT INTO invoice_line_items (id,invoice_id,line_key,category,code,desc
 bad('statutory invoice line without admin billing confirmation (test 34)', ILI, 'IL0', 'I1', 'a', 'A', 'ack', 'Ack', 500, 500, 'acknowledgment_first_individual', 0)
 bad('statutory invoice line over cap', ILI, 'IL0', 'I1', 'a', 'A', 'ack', 'Ack', 700, 700, 'acknowledgment_first_individual', 1, expect='statutory maximum')
 ok('statutory invoice line', ILI, 'IL1', 'I1', 'a', 'A', 'ack', 'Ack', 500, 500, 'acknowledgment_first_individual', 1)
-PMJ = '[{"code":"cash","label":"Cash","enabled":true,"instructions":null,"sort_order":3}]'
+PMJ = '[{"code":"cash","label":"Cash","enabled":true,"instructions":null,"payee_handle":"814-555-0100","sort_order":3}]'
 bad('issue with non-sequential number', "UPDATE invoices SET status='issued', invoice_number=5, issued_at=?, issued_by='U_OWNER', accepted_payment_methods_json=? WHERE id='I1'", T0, PMJ, expect='sequential')
 bad('issue without payment-method snapshot', "UPDATE invoices SET status='issued', invoice_number=1, issued_at=?, issued_by='U_OWNER' WHERE id='I1'", T0, expect='payment method')
 bad('payment-method snapshot must be a JSON array', "UPDATE invoices SET accepted_payment_methods_json=? WHERE id='I1'", '{"cash":true}', expect='CHECK')
 ok('issue invoice #1', "UPDATE invoices SET status='issued', invoice_number=1, issued_at=?, issued_by='U_OWNER', accepted_payment_methods_json=? WHERE id='I1'", T0, PMJ)
 check('issued invoice keeps the payment-method snapshot', one("SELECT accepted_payment_methods_json FROM invoices WHERE id='I1'")[0] == PMJ)
+check('invoice snapshot includes payee_handle', json.loads(one("SELECT accepted_payment_methods_json FROM invoices WHERE id='I1'")[0])[0]['payee_handle'] == '814-555-0100')
 bad('change snapshotted payment methods after issue', "UPDATE invoices SET accepted_payment_methods_json='[]' WHERE id='I1'", expect='immutable')
 bad('change issued invoice total', "UPDATE invoices SET total_cents=0, subtotal_statutory_cents=0 WHERE id='I1'", expect='immutable')
 bad('add line to issued invoice', ILI, 'IL2', 'I1', 'b', 'C', 'x', 'x', 1, 1, None, 0, expect='not draft')
@@ -220,6 +223,7 @@ RC = "INSERT INTO receipts (id,receipt_number,kind,invoice_id,payment_id,amount_
 bad('receipt number skipping', RC, 'RC0', 2, PMJ, T0, 'idem-rc-0-00000001', expect='sequential')
 bad('receipt without payment-method snapshot', "INSERT INTO receipts (id,receipt_number,kind,invoice_id,payment_id,amount_cents,total_paid_cents,balance_remaining_cents,snapshot_json,business_settings_version_id,issued_at,issued_by,idempotency_key) VALUES ('RCbad',1,'payment','I1','PAY1',300,300,200,'{}','01JDEFAULTBUSINESS00000001',?,'U_OWNER','idem-rc-bad-00001')", T0, expect='NOT NULL')
 ok('receipt #1', RC, 'RC1', 1, PMJ, T0, 'idem-rc-1-00000001')
+check('receipt snapshot includes payee_handle', json.loads(one("SELECT accepted_payment_methods_json FROM receipts WHERE id='RC1'")[0])[0]['payee_handle'] == '814-555-0100')
 bad('edit receipt', "UPDATE receipts SET amount_cents=1 WHERE id='RC1'", expect='immutable')
 bad('change receipt payment-method snapshot', "UPDATE receipts SET accepted_payment_methods_json='[]' WHERE id='RC1'", expect='immutable')
 ok('void receipt with reason', "UPDATE receipts SET status='void', voided_at=?, voided_by='U_OWNER', void_reason='typo' WHERE id='RC1'", T0)
@@ -262,6 +266,33 @@ check('notary is not a PA attorney', one("SELECT notary_is_pa_attorney FROM busi
 check('notary_is_pa_attorney is NOT NULL', one("SELECT \"notnull\" FROM pragma_table_info('business_settings_versions') WHERE name='notary_is_pa_attorney'")[0] == 1)
 bad('notary_is_pa_attorney rejects null', "INSERT INTO business_settings_versions (id,version_number,legal_name,phone,registered_address_line1,registered_city,registered_state,registered_postal_code,notary_commission_number,notary_is_pa_attorney,effective_from,created_at) VALUES ('BNULL',2,'X','1','a','c','PA','16602','1',NULL,?,?)", T0, T0, expect='NOT NULL')
 check('payment method sort_order is 1 through 9', [r[0] for r in db.execute('SELECT sort_order FROM payment_methods ORDER BY sort_order')] == list(range(1, 10)))
+
+print('\n[payee handle validation]')
+def normalize_payee(value):
+    raw = json.dumps(value)
+    script = (
+        "import { normalizePayeeHandle } from './src/payee-handle.ts';"
+        "const input = JSON.parse(process.argv[1]);"
+        "process.stdout.write(JSON.stringify(normalizePayeeHandle(input)));"
+    )
+    out = subprocess.check_output(
+        ['node', '--experimental-strip-types', '--input-type=module', '-e', script, raw],
+        cwd=ROOT, text=True)
+    return json.loads(out)
+check('payee handle trims', normalize_payee('  @jane  ') == {'ok': True, 'value': '@jane'})
+check('payee handle blank becomes null', normalize_payee('   ') == {'ok': True, 'value': None} and normalize_payee('') == {'ok': True, 'value': None} and normalize_payee(None) == {'ok': True, 'value': None})
+check('payee handle 120 chars allowed', normalize_payee('a'*120) == {'ok': True, 'value': 'a'*120})
+check('payee handle over 120 is 422', normalize_payee('a'*121) == {'ok': False, 'status': 422, 'code': 'validation_failed'})
+check('payee handle card-like luhn rejected', normalize_payee('4111-1111-1111-1111')['code'] == 'payee_handle_looks_like_account')
+check('payee handle 12-digit account-like rejected', normalize_payee('123456789012')['code'] == 'payee_handle_looks_like_account')
+check('payee handle 10-digit phone allowed', normalize_payee('814-555-0100') == {'ok': True, 'value': '814-555-0100'})
+check('payee handle dotted 11-digit phone allowed', normalize_payee('1.814.555.0100') == {'ok': True, 'value': '1.814.555.0100'})
+pdf = subprocess.check_output(
+    ['node', '--experimental-strip-types', '--input-type=module', '-e',
+     "import { paymentMethodPdfLine } from '../../packages/print/src/index.ts';"
+     "process.stdout.write(paymentMethodPdfLine({code:'zelle',label:'Zelle',enabled:true,instructions:null,payee_handle:'814-555-0100',sort_order:4}));"],
+    cwd=ROOT, text=True)
+check('pdf line renders payee_handle', pdf == 'Zelle\n814-555-0100')
 
 print('\n[maps terms]')
 check('no shared route_cache table', one("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='route_cache'")[0] == 0)
@@ -370,9 +401,12 @@ if os.path.exists(openapi_path) and yaml is not None:
     check('public/portal schemas do not name Origin: Ultimate Detailing', 'Origin: Ultimate Detailing' not in blob)
     # The registered address may appear; exclusion is by origin fields, not by the street string.
     pm = spec['components']['schemas']['PaymentMethod']
-    check('PaymentMethod shape is code/label/enabled/instructions/sort_order',
-          list(pm['properties']) == ['code','label','enabled','instructions','sort_order']
+    check('PaymentMethod shape includes payee_handle',
+          list(pm['properties']) == ['code','label','enabled','instructions','payee_handle','sort_order']
+          and pm['properties']['payee_handle']['oneOf'][0]['maxLength'] == 120
           and pm['properties']['code']['enum'] == ['stripe_card','tap_to_pay','cash','zelle','venmo','x_money','cash_app','paypal','check'])
+    check('error codes include payee_handle_looks_like_account',
+          'payee_handle_looks_like_account' in spec['components']['schemas']['Error']['properties']['error']['properties']['code']['enum'])
     pay_enum = spec['components']['schemas']['Payment']['properties']['method_code']['enum']
     ref_enum = spec['components']['schemas']['Refund']['properties']['method_code']['enum']
     check('payment and refund method enums match the seed codes', pay_enum == ref_enum == pm['properties']['code']['enum'])

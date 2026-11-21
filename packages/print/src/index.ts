@@ -9,7 +9,16 @@ export interface PaymentMethodLine {
   label: string;
   enabled: boolean;
   instructions: string | null;
+  payee_handle: string | null;
   sort_order: number;
+}
+
+/** Text for one method in the invoice or receipt PDF payment-methods block. */
+export function paymentMethodPdfLine(method: PaymentMethodLine): string {
+  const lines = [method.label];
+  if (method.payee_handle) lines.push(method.payee_handle);
+  if (method.instructions) lines.push(method.instructions);
+  return lines.join('\n');
 }
 
 export interface InvoicePdfInput {

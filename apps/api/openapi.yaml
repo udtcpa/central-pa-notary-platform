@@ -1229,7 +1229,8 @@ paths:
       - Portal
       summary: Accepted payment methods + instructions (display only; no online payment)
       operationId: get_api_portal_payment_methods
-      description: Each entry is {code, label, enabled, instructions, sort_order}. Display-only. Payments are recorded manually. No processor integration and no card data is stored.
+      description: Each entry is {code, label, enabled, instructions, payee_handle, sort_order}. payee_handle is string or null. Display-only. Payments are recorded manually. No processor integration and
+        no card data is stored.
       security:
       - portalSession: []
       responses:
@@ -5152,8 +5153,8 @@ paths:
       - Admin settings
       summary: Accepted payment methods (display only)
       operationId: get_api_admin_settings_payment_methods
-      description: 'Each entry is {code, label, enabled, instructions, sort_order}. Display-only. Payments are recorded manually. No processor integration and no card data is stored. Roles: owner, admin,
-        readonly.'
+      description: 'Each entry is {code, label, enabled, instructions, payee_handle, sort_order}. payee_handle is string or null. Display-only. Payments are recorded manually. No processor integration and
+        no card data is stored. Roles: owner, admin, readonly.'
       security:
       - cfAccess: []
       x-roles:
@@ -5194,8 +5195,9 @@ paths:
       - Admin settings
       summary: Replace list (codes in use are deactivated, never deleted). No card/bank numbers
       operationId: put_api_admin_settings_payment_methods
-      description: 'Body and response use {code, label, enabled, instructions, sort_order}. Codes are the closed enum on PaymentMethod. A code that payments already use is disabled (enabled=false), never
-        deleted. No card data. Roles: owner.'
+      description: 'Body and response use {code, label, enabled, instructions, payee_handle, sort_order}. payee_handle is trimmed; empty becomes null; longer than 120 characters is 422 validation_failed.
+        After spaces, dashes, and dots are removed, a digit run of 12 or more, or a 13-19 digit run that passes Luhn, is 422 payee_handle_looks_like_account. 10-11 digit phone numbers are allowed. Codes
+        are the closed enum on PaymentMethod. A code that payments already use is disabled (enabled=false), never deleted. No card data. Roles: owner.'
       security:
       - cfAccess: []
       x-roles:
@@ -6686,6 +6688,7 @@ components:
               - statutory_cap_exceeded
               - quote_stale
               - maps_unavailable
+              - payee_handle_looks_like_account
               - link_expired
               - payload_too_large
               - internal
@@ -8252,17 +8255,25 @@ components:
           oneOf:
           - type: string
           - type: 'null'
+        payee_handle:
+          oneOf:
+          - type: string
+            maxLength: 120
+            description: Trimmed handle shown to the customer. Empty becomes null. 10–11 digit phone numbers are allowed. A digit run of 12 or more, or a 13–19 digit run that passes Luhn, is rejected with
+              422 payee_handle_looks_like_account. Longer than 120 characters is 422 validation_failed.
+          - type: 'null'
         sort_order:
           type: integer
           minimum: 0
       additionalProperties: false
       description: 'Display-only setting. Payments are recorded manually. No processor integration and no card data is stored. Seed order: Card via Stripe, Tap to Pay, Cash, Zelle, Venmo, X Money, Cash
-        App, PayPal, Check.'
+        App, PayPal, Check. payee_handle is included in the invoice and receipt accepted_payment_methods snapshot and on those PDFs.'
       required:
       - code
       - label
       - enabled
       - instructions
+      - payee_handle
       - sort_order
     AdminRequestSummary:
       type: object
