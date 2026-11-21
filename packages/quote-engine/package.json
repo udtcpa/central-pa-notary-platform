@@ -1,0 +1,13 @@
+{
+  "name": "@central-pa-notary/quote-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure quote-engine contract. Implementation is owned by the quote engineer.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

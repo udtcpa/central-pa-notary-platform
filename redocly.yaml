@@ -1,0 +1,5 @@
+extends:
+  - recommended
+rules:
+  # GET /q/{code} is a redirect and intentionally has no 2xx response.
+  operation-2xx-response: warn

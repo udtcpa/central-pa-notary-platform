@@ -1,0 +1,16 @@
+name = "central-pa-notary-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-21"
+compatibility_flags = ["nodejs_compat"]
+
+# Placeholder ids only. Do not put an account_id or any secret in this file.
+# The integrations lead sets MAPS_SERVER_KEY with `wrangler secret put`.
+
+[vars]
+EMAIL_ENABLED = "false"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "central-pa-notary"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
