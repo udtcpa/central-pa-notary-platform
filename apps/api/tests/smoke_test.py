@@ -160,7 +160,25 @@ except Exception as e:
 check('v1 superseded, A1 intact', one("SELECT status, superseded_by_version_id FROM quote_versions WHERE id='V1'") == ('superseded','V2') and one("SELECT count(*) FROM quote_acceptances WHERE id='A1'")[0] == 1)
 bad('superseded -> accepted', "UPDATE quote_versions SET status='accepted', superseded_at=NULL, superseded_by_version_id=NULL WHERE id='V1'")
 bad('change superseded_by on superseded row', "UPDATE quote_versions SET superseded_by_version_id='V1' WHERE id='V1'")
-bad('customer cannot confirm after accepting', "UPDATE appointment_requests SET status='confirmed', status_actor_type='customer' WHERE id='R1'")
+# R2 is confirmed on 2026-11-22. Point this attempt at a different day so the
+# overlap guard's WHEN is false and the confirmation guard is what aborts.
+check('R2 is still a confirmed overlap fixture', one("SELECT status, confirmed_start_at FROM appointment_requests WHERE id='R2'") == ('confirmed', '2026-11-22T15:30:00.000Z'))
+try:
+    db.execute("""UPDATE appointment_requests
+                  SET status='confirmed', status_actor_type='customer', status_actor_id='PT1',
+                      confirmed_start_at='2026-12-20T15:00:00.000Z', confirmed_end_at='2026-12-20T16:00:00.000Z'
+                  WHERE id='R1'""")
+    failed += 1
+    print('  FAIL (should have aborted) customer cannot confirm after accepting')
+except sqlite3.DatabaseError as e:
+    msg = str(e)
+    if 'confirmation requires' in msg and 'overlaps' not in msg:
+        passed += 1
+        print('  PASS customer cannot confirm after accepting (aborted:', msg[:90] + ')')
+    else:
+        failed += 1
+        print('  FAIL (wrong error) customer cannot confirm after accepting ->', msg)
+check('overlap guard did not confirm or revert the window', one("SELECT status FROM appointment_requests WHERE id='R1'")[0] == 'quote_accepted')
 
 print('\n[decrease-only revision v3: no new acceptance, relies on A3]')
 bad('non-material v3 with increase rejected', QV, 'V3', 'Q1', 3, 'V2', 500, 2000, 1500, 0, 4000, 1, 'x', 3500, 4000, 0, T0, 'admin', 'U_OWNER')

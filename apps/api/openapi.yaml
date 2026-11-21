@@ -6689,6 +6689,7 @@ components:
               - quote_stale
               - maps_unavailable
               - payee_handle_looks_like_account
+              - misconfigured
               - link_expired
               - payload_too_large
               - internal

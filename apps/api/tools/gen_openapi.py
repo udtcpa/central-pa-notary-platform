@@ -25,7 +25,7 @@ def nullable(s): return {'oneOf': [s, {'type': 'null'}]}
 schemas = {
  'Error': obj({'error': obj({        'code': S(enum=['bad_request','validation_failed','unauthenticated','forbidden','not_found','conflict',
         'idempotency_key_reuse','turnstile_failed','rate_limited','precondition_failed','illegal_transition','immutable_record',
-        'statutory_cap_exceeded','quote_stale','maps_unavailable','payee_handle_looks_like_account','link_expired','payload_too_large','internal']),
+        'statutory_cap_exceeded','quote_stale','maps_unavailable','payee_handle_looks_like_account','misconfigured','link_expired','payload_too_large','internal']),
         'message': S(), 'details': {'type': 'object', 'additionalProperties': True}, 'request_id': S(description='Cloudflare ray id for support')},
         ['code','message'])}, ['error']),
  'ServiceType': S(enum=['mobile','public_meetup','ultimate_detailing','ron']),

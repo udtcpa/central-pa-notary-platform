@@ -12,6 +12,9 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 EMAIL_ENABLED = "false"
+# ENVIRONMENT, ACCESS_TEAM_DOMAIN, and ACCESS_AUD are set per deploy.
+# Do not set ENVIRONMENT=local here: that would enable the dev admin bypass.
+# Local wrangler uses .dev.vars (not committed) with ENVIRONMENT=local.
 
 [assets]
 directory = "../web/assets"
