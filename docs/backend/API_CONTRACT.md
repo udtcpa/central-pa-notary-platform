@@ -7,18 +7,18 @@ Schema: `docs/backend/SCHEMA.md` + `apps/api/migrations/`. Open items: `docs/bac
 
 | Topic | Rule |
 |---|---|
-| Hosts | `book.centralpanotary.com` serves the booking SPA, portal (`/r/:requestId`), `/api/public/*`, `/api/portal/*`, `/api/device/*`, `/q/:code`. `app.centralpanotary.com` serves the admin SPA + `/api/admin/*` behind Cloudflare Access. One Worker, routed by host+path. |
+| Hosts | One Worker, `cpn-api`, serves `apps/web` through Workers Static Assets and the API. `book.centralpanotary.com` serves the booking HTML entry plus portal (`/r/:requestId`), `/api/public/*`, `/api/portal/*`, `/api/device/*`, and `/q/:code`. `app.centralpanotary.com` serves the admin HTML entry and `/api/admin/*`, and only behind Cloudflare Access. Route config lives in `apps/api/wrangler.toml` and is owned by the backend. |
 | IDs | TEXT ULID, no prefixes. `request_id` returned by the API is the admin deep-link id: `https://app.centralpanotary.com/requests/{request_id}`. `request_reference` is the human sequential number (display only). |
 | Money | integer cents, `_cents` suffix. Clients never send totals; the server computes (§13.2). |
 | Distance | integer hundredths of a mile (`_miles_x100`). Stored on the request and the quote version it was computed for (miles, duration, computed_at, maps request id). Never returned on public/portal endpoints. Customers see only the travel line item. No shared route cache. |
 | Time | ISO-8601 UTC strings; UI renders America/New_York. |
 | Quote categories | `A` statutory, `B` electronic, `C` travel & coordination, `D` printing & optional, `E` discounts & adjustments; `F` = `total_cents` (never a line). Subtotals: `subtotal_statutory_cents`, `subtotal_electronic_cents`, `subtotal_travel_coordination_cents`, `subtotal_optional_services_cents`, `subtotal_discounts_cents` (≤ 0). |
 | Pending lines | `is_pending=true`, `amount_cents=null`, listed in `pending_components`; quote `is_provisional=true`; UI shows “known charges so far”, never a final total (§9.1). |
-| Errors | `{"error":{"code","message","details?","request_id?"}}`. Codes: `bad_request` 400, `unauthenticated` 401, `forbidden` 403, `not_found` 404 (also for out-of-scope portal ids — never 403, to avoid confirming existence), `conflict`/`illegal_transition`/`immutable_record`/`idempotency_key_reuse`/`quote_stale` 409, `link_expired` 410, `validation_failed`/`statutory_cap_exceeded` 422, `turnstile_failed` 422, `rate_limited` 429 (+`Retry-After`), `internal` 500. DB trigger aborts are mapped: “illegal status transition” → 409 `illegal_transition`; “immutable” → 409 `immutable_record`; “statutory maximum” → 422 `statutory_cap_exceeded`. |
+| Errors | `{"error":{"code","message","details?","request_id?"}}`. Codes: `bad_request` 400, `unauthenticated` 401, `forbidden` 403, `not_found` 404 (also for out-of-scope portal ids — never 403, to avoid confirming existence), `conflict`/`illegal_transition`/`immutable_record`/`idempotency_key_reuse`/`quote_stale` 409, `link_expired` 410, `validation_failed`/`statutory_cap_exceeded` 422, `turnstile_failed` 422, `rate_limited` 429 (+`Retry-After`), `maps_unavailable` 503, `internal` 500. `quote_stale` sets `details.preview` to a fresh `QuotePreview`. DB trigger aborts are mapped: “illegal status transition” → 409 `illegal_transition`; “immutable” → 409 `immutable_record`; “statutory maximum” → 422 `statutory_cap_exceeded`. |
 | Idempotency | `Idempotency-Key` header (16–128 chars) **required** on: public submit, portal accept/decline/messages/change-requests/proposal responses, admin actions, quote version create/send, invoice create/issue/void/correct, payments, refunds, receipts, resend-acknowledgment. Stored in `idempotency_keys` (scope+key, request SHA-256, stored response). Same key+body → replay; different body → 409. Retention 24 h (submit/messages) / 30 days (money). Money tables also have `idempotency_key UNIQUE` as a DB backstop. |
 | Rate limits | Workers Rate Limiting binding (free) keyed by IP hash / session / device; D1 `rate_limit_buckets` fallback. Values per endpoint in the table below and in `x-rate-limit`. |
 | Pagination | `?cursor=&limit=` → `{items, page:{next_cursor,total}}`. |
-| PDFs | Server-rendered with an open-source library (e.g. pdf-lib) at issue/send time, stored in R2, registered in `documents` (sha256). GET `/pdf` streams from R2 (regenerates only for drafts). US Letter. |
+| PDFs | The Worker renderer imports `packages/print` (pure TypeScript, DOM-free pdf-lib layouts). Frontend owns that package. The backend wires the renderer in at issue and send time. PDFs are stored in R2 and registered in `documents` (sha256). GET `/pdf` streams from R2 (regenerates only for drafts). US Letter. |
 
 ## 2. Authentication & authorization
 
@@ -43,7 +43,23 @@ Schema: `docs/backend/SCHEMA.md` + `apps/api/migrations/`. Open items: `docs/bac
 
 **Device heartbeat (`POST /api/device/heartbeat`)** — body includes `app_version` and `permissions`. The permissions object keeps required booleans `notifications`, `full_screen`, `battery_exempt`, and `dnd_override`, and adds optional `channel_importance` (integer 0–5, Android `NotificationManager` importance of the alarm channel), `manufacturer` (string, max 64), and `api_level` (integer). The object is stored as-is in `devices.permissions_json`. These optional fields do not add columns.
 
-**Payment methods** — `GET /api/portal/payment-methods` and `GET`/`PUT /api/admin/settings/payment-methods` use `{code, label, enabled, instructions, sort_order}`. Codes, in display order: `stripe_card` (Card via Stripe), `tap_to_pay` (Tap to Pay), `cash` (Cash), `zelle` (Zelle), `venmo` (Venmo), `x_money` (X Money), `cash_app` (Cash App), `paypal` (PayPal), `check` (Check). Display-only. Payments and refunds are recorded manually against that enum. No processor integration and no card data is stored.
+**Payment methods** — `GET /api/portal/payment-methods` and `GET`/`PUT /api/admin/settings/payment-methods` use `{code, label, enabled, instructions, sort_order}`. Codes, in display order: `stripe_card` (Card via Stripe), `tap_to_pay` (Tap to Pay), `cash` (Cash), `zelle` (Zelle), `venmo` (Venmo), `x_money` (X Money), `cash_app` (Cash App), `paypal` (PayPal), `check` (Check). Seeded with `sort_order` 1–9, `enabled` 1 (active), and `instructions` NULL until the owner supplies handles. Display-only. Payments and refunds are recorded manually against that enum. No processor integration and no card data is stored. Q-FIN-1 is closed.
+
+**Invoice and receipt PDF — payment methods** — At issue the Worker copies the ordered, enabled payment methods onto `invoices.accepted_payment_methods_json` and onto `receipts.accepted_payment_methods_json`. The list is immutable after that. `packages/print` draws a "Payment methods" block after the total: a heading, then one line per snapshotted method in `sort_order` (the label, then the instructions when they are not null). A later settings change does not alter an issued invoice, receipt, or their PDFs.
+
+**Quote diff and agreement** — `QuoteVersionPublic.diff` is `{changes: [{kind, line_key?, description, before?, after?, amount_before_cents?, amount_after_cents?, is_material}]}`. `kind` is `increase`, `added_service`, `removed_service`, `changed_act`, `quantity`, `location`, `date`, `service_type`, `reduction`, or `waiver`. The server computes `is_material` on the version and on each change. When `requires_customer_acceptance` is true, `agreement` is an `AgreementPublic`; otherwise it is null. `agreement_text_hash` on accept is the client echoing `body_sha256`. The server rejects a mismatch.
+
+**Places and embed key** — `GET /api/public/places/{place_id}` returns `location: {lat, lng}` rounded to 4 decimal places. Those coordinates may be served from `place_cache` for up to 30 days. `PublicConfig.maps_embed_key` is a referrer-restricted Maps Embed API key, public by design, and null until it is configured. `PublicConfig.disclosures.non_attorney` and `appointment_only` are non-null strings. `notary_is_pa_attorney` is NOT NULL and seeded 0, so the non-attorney disclaimer is shown. Q-LEGAL-2 is closed.
+
+**QR redirect (`GET /q/{code}`)** — Always 302, never 404. `when` (`asap`, `already_here`, or `future`) is copied onto the redirect when the query includes it. Active code: `/book?service={service_type}&special_location_id={location_ulid}&source=qr&qr={code}[&when=…]`. Unknown or retired code: `/book?qr={code}&qr_status=unknown`. Inactive location: the active URL plus `qr_status=location_inactive`. `PATCH /api/admin/qr-codes/{id}` can change `label`, `is_active`, and `location_id`. Retiring a code does not stop the redirect.
+
+**Maps unavailable** — Places autocomplete, place details, and quote preview return 503 `maps_unavailable` when a daily cap is reached or Maps cannot be called. The UI falls back to a manual address, and travel becomes pending review.
+
+**Portal receipts** — `GET /api/portal/requests/{request_id}/receipts` lists receipts for the session's request. `Payment.receipt_id` is the receipt for that payment, or null.
+
+**Email** — Resend is chosen. Every email feature flag stays off, and `EMAIL_ENABLED` stays off, until the domain is verified.
+
+**Web assets and PDFs** — `cpn-api` (D1 binding `cpn-db`) serves `apps/web` with Workers Static Assets. The booking entry is served only on `book.centralpanotary.com`. The admin entry is served only on `app.centralpanotary.com`, behind Cloudflare Access. That route config is in `apps/api/wrangler.toml` and is owned by the backend. `packages/print` is owned by Frontend. The Worker's PDF renderer imports it; the backend wires that call in.
 
 **Maps** — `getRoundTripMiles(originLocationId, destination)` (stub in `apps/api/src/integrations/maps`) returns `{status:'ok', miles_x100}` or `{status:'pending_review', reason}`. There is no shared route cache. The Worker stores miles, duration, computed_at, and the maps request id on the request and on the quote version. Daily caps: routes 100 (the Worker stops at about 80 routes a day), places autocomplete 300, places details 300. At a cap, travel is pending review for manual pricing. `place_cache` may keep `place_id` indefinitely; lat/lng expire within 30 days; it has no distance or duration columns. The `MAPS_SERVER_KEY` Worker secret is not in the repo.
 
@@ -74,9 +90,9 @@ Scheduled hooks (Workers Cron): `* * * * *` re-alerts + notification sender; `0 
 | Group | Method | Path | Auth (roles) | Idem | Rate limit | Summary |
 |---|---|---|---|---|---|---|
 | Public | GET | `/api/public/config` | public |  | 120/min/IP | Booking config: services, special locations, disclosures, active agreement, routes flag, Turnstile site key |
-| Public | GET | `/q/{code}` | public |  | 120/min/IP | Stable QR entry: 302 to booking flow with service/location preselected and source=qr tagged |
+| Public | GET | `/q/{code}` | public |  | 120/min/IP | Stable QR entry. Always 302. Unknown or retired codes and inactive locations do not 404 |
 | Public | GET | `/api/public/places/autocomplete` | public |  | 30/min/IP; global daily cap (maps_usage_daily) -> 503 maps_unavailable, UI falls back to manual address | Server-proxied Google Places autocomplete (restricted key, session tokens, daily cap) |
-| Public | GET | `/api/public/places/{place_id}` | public |  | 30/min/IP | Server-proxied place details (address only; ends Places session) |
+| Public | GET | `/api/public/places/{place_id}` | public |  | 30/min/IP | Server-proxied place details. Ends the Places session |
 | Public | GET | `/api/public/agreements/{agreement_version_id}` | public |  | 60/min/IP | Fee agreement text by version (legal pages) |
 | Public | POST | `/api/public/quotes/preview` | public |  | 60/min/IP; route result is stored on the request/quote (no shared route cache) and counted against the Maps daily cap (routes 100; Worker stops near 80). Over cap -> travel pending review | Instant itemized quote (server-computed; no persistence). Call on every change (debounced) |
 | Public | POST | `/api/public/requests` | public | yes | 5/10min/IP and 20/day/email | Submit request with accepted quote + agreement (Turnstile). Creates customer, request (new_request), quote v1 (accepted), acceptance, portal link, alarm events, notifications in ONE D1 batch |
@@ -96,6 +112,7 @@ Scheduled hooks (Workers Cron): `* * * * *` re-alerts + notification sender; `0 
 | Portal | GET | `/api/portal/invoices/{invoice_id}/pdf` | portal |  |  | Invoice PDF |
 | Portal | GET | `/api/portal/receipts/{receipt_id}` | portal |  |  | Receipt detail |
 | Portal | GET | `/api/portal/receipts/{receipt_id}/pdf` | portal |  |  | Receipt PDF |
+| Portal | GET | `/api/portal/requests/{request_id}/receipts` | portal |  |  | Receipts for this request |
 | Portal | GET | `/api/portal/payment-methods` | portal |  |  | Accepted payment methods + instructions (display only; no online payment) |
 | Admin | GET | `/api/admin/me` | admin (owner/admin/readonly) |  |  | Current admin identity and role (from Cloudflare Access JWT + admin_users) |
 | Admin requests | GET | `/api/admin/requests` | admin (owner/admin/readonly) |  |  | Request inbox with search/sort/filter (ASAP + Already Here pinned) |
@@ -181,6 +198,7 @@ Scheduled hooks (Workers Cron): `* * * * *` re-alerts + notification sender; `0 
 | Admin devices | GET | `/api/admin/alarm-events` | admin (owner/admin/readonly) |  |  | Notification history (alarm events + reports) |
 | Admin devices | GET | `/api/admin/qr-codes` | admin (owner/admin/readonly) |  |  | QR sign codes with tagged-request counts |
 | Admin devices | POST | `/api/admin/qr-codes` | admin (owner/admin) |  |  | Create QR code for a special meeting location (stable URL /q/{code}) |
+| Admin devices | PATCH | `/api/admin/qr-codes/{qr_code_id}` | admin (owner/admin) |  |  | Update label, retire (is_active false), or move a QR code to another location |
 | Admin devices | GET | `/api/admin/qr-codes/{qr_code_id}/sign.pdf` | admin (owner/admin/readonly) |  |  | Printable US Letter QR sign with required disclosures |
 | Admin audit | GET | `/api/admin/audit` | admin (owner/admin/readonly) |  |  | Search audit log (append-only) |
 | Admin audit | GET | `/api/admin/users` | admin (owner) |  |  | Admin users |
@@ -188,6 +206,7 @@ Scheduled hooks (Workers Cron): `* * * * *` re-alerts + notification sender; `0 
 | Admin audit | PATCH | `/api/admin/users/{user_id}` | admin (owner) |  |  | Change role/name (cannot remove last owner) |
 | Admin audit | POST | `/api/admin/users/{user_id}/revoke` | admin (owner) |  |  | Revoke admin access (also remove from Access policy) |
 | Admin audit | POST | `/api/admin/exports` | admin (owner) |  |  | Full business data export (D1 tables -> JSON/CSV in R2, signed download URL) |
+| Admin audit | GET | `/api/admin/exports/{backup_run_id}` | admin (owner) |  |  | Export status and a short-lived download URL |
 | Admin audit | GET | `/api/admin/backups` | admin (owner) |  |  | Backup/export/restore-test runs |
 | Device | POST | `/api/device/enroll` | public |  | 5/10min/IP | Exchange one-time enrollment code for a device credential |
 | Device | PUT | `/api/device/fcm-token` | device |  | 30/hour/device | Register/rotate FCM token |

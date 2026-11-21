@@ -73,9 +73,10 @@ paths:
     get:
       tags:
       - Public
-      summary: 'Stable QR entry: 302 to booking flow with service/location preselected and source=qr tagged'
+      summary: Stable QR entry. Always 302. Unknown or retired codes and inactive locations do not 404
       operationId: get_q_code
-      description: 'Rate limit: 120/min/IP.'
+      description: 'No 404. An unknown or retired code redirects to /book?qr={code}&qr_status=unknown. An inactive location redirects with qr_status=location_inactive. when is passed through. Rate limit:
+        120/min/IP.'
       security: []
       x-rate-limit: 120/min/IP
       parameters:
@@ -84,6 +85,16 @@ paths:
         required: true
         schema:
           type: string
+      - name: when
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asap
+          - already_here
+          - future
+        description: Passed through on the redirect when present
       responses:
         '302':
           description: Redirect
@@ -91,10 +102,10 @@ paths:
             Location:
               schema:
                 type: string
+              description: 'Active code: /book?service={service_type}&special_location_id={location_ulid}&source=qr&qr={code}[&when=asap|already_here|future]. Unknown or retired code: /book?qr={code}&qr_status=unknown.
+                Inactive location: the active-code URL plus qr_status=location_inactive. when is copied from the query when it is asap, already_here, or future.'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -160,13 +171,19 @@ paths:
           $ref: '#/components/responses/Validation'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          description: maps_unavailable. The daily cap was reached or Maps could not be called. The UI falls back to a manual address. Travel becomes pending review for manual pricing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/public/places/{place_id}:
     get:
       tags:
       - Public
-      summary: Server-proxied place details (address only; ends Places session)
+      summary: Server-proxied place details. Ends the Places session
       operationId: get_api_public_places_place_id
-      description: 'Rate limit: 30/min/IP.'
+      description: 'location is the customer destination pin, rounded to 4 decimal places. Coordinates may be cached for at most 30 days. This response never includes a dispatch origin. Rate limit: 30/min/IP.'
       security: []
       x-rate-limit: 30/min/IP
       parameters:
@@ -196,7 +213,29 @@ paths:
                     oneOf:
                     - type: string
                     - type: 'null'
+                  location:
+                    type: object
+                    properties:
+                      lat:
+                        type: number
+                        minimum: -90
+                        maximum: 90
+                        description: Degrees, rounded to 4 decimal places.
+                      lng:
+                        type: number
+                        minimum: -180
+                        maximum: 180
+                        description: Degrees, rounded to 4 decimal places.
+                    additionalProperties: false
+                    description: Customer destination only. lat/lng may be served from place_cache for up to 30 days. No route distance or duration.
+                    required:
+                    - lat
+                    - lng
                 additionalProperties: false
+                required:
+                - place_id
+                - formatted_address
+                - location
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -207,6 +246,12 @@ paths:
           $ref: '#/components/responses/Validation'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          description: maps_unavailable. The daily cap was reached or Maps could not be called. The UI falls back to a manual address. Travel becomes pending review for manual pricing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/public/agreements/{agreement_version_id}:
     get:
       tags:
@@ -289,6 +334,12 @@ paths:
           $ref: '#/components/responses/Validation'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          description: maps_unavailable. The daily cap was reached or Maps could not be called. The UI falls back to a manual address. Travel becomes pending review for manual pricing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/public/requests:
     post:
       tags:
@@ -321,11 +372,13 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: quote_stale | idempotency_key_reuse
+          description: quote_stale includes details.preview (QuotePreview). idempotency_key_reuse uses Error.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                oneOf:
+                - $ref: '#/components/schemas/QuoteStaleError'
+                - $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/Validation'
         '429':
@@ -1110,6 +1163,52 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/portal/requests/{request_id}/receipts:
+    get:
+      tags:
+      - Portal
+      summary: Receipts for this request
+      operationId: get_api_portal_requests_request_id_receipts
+      description: Receipts for this request
+      security:
+      - portalSession: []
+      parameters:
+      - name: request_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  receipts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Receipt'
+                additionalProperties: false
+                required:
+                - receipts
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2426,7 +2525,7 @@ paths:
                       - material
                       - decrease_only
                     diff:
-                      type: object
+                      $ref: '#/components/schemas/QuoteDiff'
                     previous_total_cents:
                       type: integer
                       description: Integer US cents
@@ -2715,24 +2814,30 @@ paths:
                   appointments:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/CalendarAppointment'
                   requested:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/CalendarRequested'
                   blocks:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/CalendarBlock'
                   conflicts:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/ScheduleConflict'
                   availability_modes:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/AvailabilityMode'
                 additionalProperties: false
+                required:
+                - appointments
+                - requested
+                - blocks
+                - conflicts
+                - availability_modes
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2900,12 +3005,17 @@ paths:
                 type: object
                 properties:
                   current:
-                    type: object
+                    oneOf:
+                    - $ref: '#/components/schemas/AvailabilityMode'
+                    - type: 'null'
                   history:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/AvailabilityMode'
                 additionalProperties: false
+                required:
+                - current
+                - history
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2964,7 +3074,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/AvailabilityMode'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -4648,7 +4758,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/BusinessSettings'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -4678,15 +4788,14 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: true
+              $ref: '#/components/schemas/BusinessSettingsWrite'
       responses:
         '201':
           description: OK
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/BusinessSettings'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -5594,8 +5703,10 @@ paths:
                   items:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/QrCode'
                 additionalProperties: false
+                required:
+                - items
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -5632,18 +5743,81 @@ paths:
                   type: string
                   pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
                   description: ULID
+                service_type_code:
+                  $ref: '#/components/schemas/ServiceType'
                 label:
                   type: string
               additionalProperties: false
               required:
               - location_id
+              - service_type_code
       responses:
         '201':
           description: OK
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/QrCode'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/admin/qr-codes/{qr_code_id}:
+    patch:
+      tags:
+      - Admin QR
+      summary: Update label, retire (is_active false), or move a QR code to another location
+      operationId: patch_api_admin_qr_codes_qr_code_id
+      description: 'Retiring a code (is_active=false) does not 404 /q/{code}. A retired code still redirects to /book?qr={code}&qr_status=unknown. Changing location_id does not require reprinting the sign.
+        Roles: owner, admin.'
+      security:
+      - cfAccess: []
+      x-roles:
+      - owner
+      - admin
+      parameters:
+      - name: qr_code_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label:
+                  oneOf:
+                  - type: string
+                  - type: 'null'
+                is_active:
+                  type: boolean
+                location_id:
+                  type: string
+                  pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+                  description: ULID
+              additionalProperties: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QrCode'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -6011,15 +6185,47 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  backup_run_id:
-                    type: string
-                    pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
-                    description: ULID
-                  status:
-                    type: string
-                additionalProperties: false
+                $ref: '#/components/schemas/ExportStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/admin/exports/{backup_run_id}:
+    get:
+      tags:
+      - Admin backups
+      summary: Export status and a short-lived download URL
+      operationId: get_api_admin_exports_backup_run_id
+      description: 'download_url is null until status is succeeded. The URL is short-lived. Roles: owner.'
+      security:
+      - cfAccess: []
+      x-roles:
+      - owner
+      parameters:
+      - name: backup_run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportStatus'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -6479,6 +6685,7 @@ components:
               - immutable_record
               - statutory_cap_exceeded
               - quote_stale
+              - maps_unavailable
               - link_expired
               - payload_too_large
               - internal
@@ -7057,6 +7264,7 @@ components:
           type: string
           minLength: 64
           maxLength: 64
+          description: Client echo of the server AgreementPublic.body_sha256. The server rejects a mismatch.
       additionalProperties: false
       required:
       - signer_name
@@ -7064,6 +7272,63 @@ components:
       - checkbox_confirmed
       - agreement_version_id
       - agreement_text_hash
+    QuoteDiffChange:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - increase
+          - added_service
+          - removed_service
+          - changed_act
+          - quantity
+          - location
+          - date
+          - service_type
+          - reduction
+          - waiver
+        line_key:
+          type: string
+        description:
+          type: string
+        before:
+          oneOf:
+          - type: string
+          - type: 'null'
+        after:
+          oneOf:
+          - type: string
+          - type: 'null'
+        amount_before_cents:
+          oneOf:
+          - type: integer
+            description: Integer US cents
+          - type: 'null'
+        amount_after_cents:
+          oneOf:
+          - type: integer
+            description: Integer US cents
+          - type: 'null'
+        is_material:
+          type: boolean
+      additionalProperties: false
+      description: One server-computed change. is_material is set by the server; the client cannot send it.
+      required:
+      - kind
+      - description
+      - is_material
+    QuoteDiff:
+      type: object
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuoteDiffChange'
+      additionalProperties: false
+      description: Server-computed. The version is_material flag is also server-computed from this diff.
+      required:
+      - changes
     QuoteVersionPublic:
       type: object
       properties:
@@ -7110,8 +7375,7 @@ components:
           - type: 'null'
         diff:
           oneOf:
-          - type: object
-            additionalProperties: true
+          - $ref: '#/components/schemas/QuoteDiff'
           - type: 'null'
         is_material:
           type: boolean
@@ -7124,6 +7388,10 @@ components:
           - type: 'null'
         requires_customer_acceptance:
           type: boolean
+        agreement:
+          oneOf:
+          - $ref: '#/components/schemas/AgreementPublic'
+          - type: 'null'
         accepted_at:
           oneOf:
           - type: string
@@ -7145,6 +7413,7 @@ components:
         pdf_url:
           type: string
       additionalProperties: false
+      description: is_material is server-computed. agreement is an AgreementPublic when requires_customer_acceptance is true, and null otherwise. diff is null on the first version.
       required:
       - quote_id
       - quote_version_id
@@ -7338,6 +7607,7 @@ components:
           - requester_role
         document_description:
           type: string
+          minLength: 1
           maxLength: 2000
         special_instructions:
           type: string
@@ -7378,6 +7648,7 @@ components:
       - quote_input
       - preview_token
       - contact
+      - document_description
       - acceptance
       - turnstile_token
     RequestSubmitResult:
@@ -7734,6 +8005,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Payment'
+        accepted_payment_methods:
+          oneOf:
+          - type: array
+            items:
+              $ref: '#/components/schemas/PaymentMethod'
+          - type: 'null'
         business:
           $ref: '#/components/schemas/BusinessHeader'
         issued_at:
@@ -7763,6 +8040,7 @@ components:
           - type: string
           - type: 'null'
       additionalProperties: false
+      description: accepted_payment_methods is the ordered list of enabled methods snapshotted at issue and immutable after that. Null while draft.
     BusinessHeader:
       type: object
       properties:
@@ -7828,6 +8106,12 @@ components:
         void_reason:
           oneOf:
           - type: string
+          - type: 'null'
+        receipt_id:
+          oneOf:
+          - type: string
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+            description: ULID
           - type: 'null'
         refunds:
           type: array
@@ -7925,6 +8209,10 @@ components:
         snapshot:
           type: object
           additionalProperties: true
+        accepted_payment_methods:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentMethod'
         status:
           type: string
           enum:
@@ -7939,6 +8227,7 @@ components:
           - type: string
           - type: 'null'
       additionalProperties: false
+      description: accepted_payment_methods is snapshotted when the receipt is issued and does not change if settings change later.
     PaymentMethod:
       type: object
       properties:
@@ -8040,6 +8329,456 @@ components:
           format: date-time
           description: ISO-8601 UTC
       additionalProperties: false
+    RequestIntake:
+      type: object
+      properties:
+        document_description:
+          oneOf:
+          - type: string
+          - type: 'null'
+        expected_signer_count:
+          oneOf:
+          - type: integer
+          - type: 'null'
+        signer_count_unsure:
+          type: boolean
+        document_count:
+          oneOf:
+          - type: integer
+          - type: 'null'
+        notarial_act_count:
+          oneOf:
+          - type: integer
+          - type: 'null'
+        act_type_unsure:
+          type: boolean
+        signature_count:
+          oneOf:
+          - type: integer
+          - type: 'null'
+        certificate_count:
+          oneOf:
+          - type: integer
+          - type: 'null'
+        additional_ack_individuals:
+          oneOf:
+          - type: integer
+          - type: 'null'
+        expected_attendee_count:
+          oneOf:
+          - type: integer
+          - type: 'null'
+        is_group_signing:
+          type: boolean
+        witness_needed:
+          oneOf:
+          - type: string
+            enum:
+            - 'yes'
+            - 'no'
+            - not_sure
+          - type: 'null'
+        witness_arrangements:
+          oneOf:
+          - type: string
+            enum:
+            - customer_provides
+            - needs_arranging
+            - incomplete
+            - not_applicable
+          - type: 'null'
+        signer_readiness:
+          oneOf:
+          - type: string
+            enum:
+            - ready
+            - not_ready
+            - not_sure
+          - type: 'null'
+        payer_identified:
+          oneOf:
+          - type: boolean
+          - type: 'null'
+        printing_requested:
+          type: boolean
+        scanning_requested:
+          type: boolean
+        shipping_requested:
+          type: boolean
+        special_instructions:
+          oneOf:
+          - type: string
+          - type: 'null'
+        review_flags:
+          type: array
+          items:
+            type: string
+        needs_review:
+          type: boolean
+      additionalProperties: false
+      required:
+      - signer_count_unsure
+      - act_type_unsure
+      - is_group_signing
+      - printing_requested
+      - scanning_requested
+      - shipping_requested
+      - review_flags
+      - needs_review
+    RequestLocation:
+      type: object
+      properties:
+        location_kind:
+          type: string
+          enum:
+          - customer_location
+          - public_place
+          - special_meeting
+          - remote
+        location_subtype:
+          oneOf:
+          - type: string
+            enum:
+            - residence
+            - workplace
+            - hospital
+            - nursing_home
+            - hotel
+            - business
+            - other
+          - type: 'null'
+        location_id:
+          oneOf:
+          - type: string
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+            description: ULID
+          - type: 'null'
+        location_name:
+          oneOf:
+          - type: string
+          - type: 'null'
+        location_address:
+          oneOf:
+          - type: string
+          - type: 'null'
+        location_google_place_id:
+          oneOf:
+          - type: string
+          - type: 'null'
+        location_lat:
+          oneOf:
+          - type: number
+          - type: 'null'
+        location_lng:
+          oneOf:
+          - type: number
+          - type: 'null'
+        location_access_notes:
+          oneOf:
+          - type: string
+          - type: 'null'
+        location_approved_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+        location_approved_by:
+          oneOf:
+          - type: string
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+            description: ULID
+          - type: 'null'
+      additionalProperties: false
+      description: Customer meeting location. Dispatch origins are not included.
+      required:
+      - location_kind
+    AppointmentParty:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        role:
+          type: string
+          enum:
+          - requester
+          - payer
+          - organizer
+          - signer
+          - witness
+          - attendee
+        customer_id:
+          oneOf:
+          - type: string
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+            description: ULID
+          - type: 'null'
+        full_name:
+          oneOf:
+          - type: string
+          - type: 'null'
+        email:
+          oneOf:
+          - type: string
+          - type: 'null'
+        phone:
+          oneOf:
+          - type: string
+          - type: 'null'
+        notes:
+          oneOf:
+          - type: string
+          - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+      additionalProperties: false
+      required:
+      - id
+      - role
+      - created_at
+    InternalNote:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        body:
+          type: string
+        author_id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        created_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+      additionalProperties: false
+      description: Admin-only. Never returned by public or portal APIs.
+      required:
+      - id
+      - body
+      - author_id
+      - created_at
+    StatusHistoryEntry:
+      type: object
+      properties:
+        id:
+          type: string
+        from_status:
+          oneOf:
+          - $ref: '#/components/schemas/RequestStatus'
+          - type: 'null'
+        to_status:
+          $ref: '#/components/schemas/RequestStatus'
+        actor_type:
+          type: string
+          enum:
+          - admin
+          - customer
+          - system
+        actor_id:
+          oneOf:
+          - type: string
+          - type: 'null'
+        reason:
+          oneOf:
+          - type: string
+          - type: 'null'
+        changed_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+      additionalProperties: false
+      required:
+      - id
+      - to_status
+      - actor_type
+      - changed_at
+    ChangeRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        kind:
+          type: string
+          enum:
+          - reschedule
+          - cancel
+          - other
+        details:
+          type: string
+        preferred_start_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - open
+          - resolved
+          - declined
+        created_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+        resolved_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+        resolution_note:
+          oneOf:
+          - type: string
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - id
+      - kind
+      - details
+      - status
+      - created_at
+    AppointmentChecklist:
+      type: object
+      properties:
+        confirmed_signer_count:
+          oneOf:
+          - type: integer
+          - type: 'null'
+        total_documents:
+          oneOf:
+          - type: integer
+          - type: 'null'
+        notarization_count:
+          oneOf:
+          - type: integer
+          - type: 'null'
+        witness_requirements_done:
+          type: boolean
+        signer_id_readiness_done:
+          type: boolean
+        expected_duration_minutes:
+          oneOf:
+          - type: integer
+          - type: 'null'
+        logistics_done:
+          type: boolean
+        paying_party_done:
+          type: boolean
+        accepted_quote_done:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+      additionalProperties: false
+      required:
+      - witness_requirements_done
+      - signer_id_readiness_done
+      - logistics_done
+      - paying_party_done
+      - accepted_quote_done
+      - updated_at
+    AppointmentOutcome:
+      type: object
+      properties:
+        arrived_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+        waiting_started_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+        signers_ready_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+        appointment_started_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+        ended_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+        waiting_minutes:
+          oneOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        delay_reason:
+          oneOf:
+          - type: string
+          - type: 'null'
+        printing_completed:
+          oneOf:
+          - type: boolean
+          - type: 'null'
+        scanning_completed:
+          oneOf:
+          - type: boolean
+          - type: 'null'
+        shipping_completed:
+          oneOf:
+          - type: boolean
+          - type: 'null'
+        incomplete_reason:
+          oneOf:
+          - type: string
+          - type: 'null'
+        outcome_notes_internal:
+          oneOf:
+          - type: string
+          - type: 'null'
+        updated_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+      additionalProperties: false
+      description: Logistics only. Not a notarial journal.
+      required:
+      - updated_at
+    ScheduleConflict:
+      type: object
+      properties:
+        request_id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        start_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+        end_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - request_id
+      - start_at
     AdminRequestDetail:
       type: object
       properties:
@@ -8048,15 +8787,13 @@ components:
         customer:
           $ref: '#/components/schemas/Customer'
         intake:
-          type: object
-          additionalProperties: true
+          $ref: '#/components/schemas/RequestIntake'
         parties:
           type: array
           items:
-            type: object
+            $ref: '#/components/schemas/AppointmentParty'
         location:
-          type: object
-          additionalProperties: true
+          $ref: '#/components/schemas/RequestLocation'
         quote:
           type: object
           properties:
@@ -8090,11 +8827,11 @@ components:
         internal_notes:
           type: array
           items:
-            type: object
+            $ref: '#/components/schemas/InternalNote'
         history:
           type: array
           items:
-            type: object
+            $ref: '#/components/schemas/StatusHistoryEntry'
         proposals:
           type: array
           items:
@@ -8102,14 +8839,14 @@ components:
         change_requests:
           type: array
           items:
-            type: object
+            $ref: '#/components/schemas/ChangeRequest'
         checklist:
           oneOf:
-          - type: object
+          - $ref: '#/components/schemas/AppointmentChecklist'
           - type: 'null'
         outcome:
           oneOf:
-          - type: object
+          - $ref: '#/components/schemas/AppointmentOutcome'
           - type: 'null'
         invoices:
           type: array
@@ -8122,28 +8859,436 @@ components:
         conflicts:
           type: array
           items:
-            type: object
-            properties:
-              request_id:
-                type: string
-                pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
-                description: ULID
-              start_at:
-                type: string
-                format: date-time
-                description: ISO-8601 UTC
-              end_at:
-                oneOf:
-                - type: string
-                  format: date-time
-                  description: ISO-8601 UTC
-                - type: 'null'
-            additionalProperties: false
+            $ref: '#/components/schemas/ScheduleConflict'
         allowed_actions:
           type: array
           items:
             type: string
       additionalProperties: false
+    BusinessSettings:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        version_number:
+          type: integer
+        legal_name:
+          type: string
+        phone:
+          type: string
+        website:
+          oneOf:
+          - type: string
+          - type: 'null'
+        public_email:
+          oneOf:
+          - type: string
+          - type: 'null'
+        registered_address_line1:
+          type: string
+        registered_address_line2:
+          oneOf:
+          - type: string
+          - type: 'null'
+        registered_city:
+          type: string
+        registered_state:
+          type: string
+        registered_postal_code:
+          type: string
+        notary_commission_number:
+          type: string
+        notary_is_pa_attorney:
+          type: integer
+          enum:
+          - 0
+          - 1
+        non_attorney_disclaimer_text:
+          type: string
+        appointment_only_disclosure_text:
+          type: string
+        penndot_disclosure_text:
+          oneOf:
+          - type: string
+          - type: 'null'
+        private_value_target_cents:
+          oneOf:
+          - type: integer
+            description: Integer US cents
+          - type: 'null'
+        invoice_number_prefix:
+          oneOf:
+          - type: string
+          - type: 'null'
+        receipt_number_prefix:
+          oneOf:
+          - type: string
+          - type: 'null'
+        request_reference_prefix:
+          oneOf:
+          - type: string
+          - type: 'null'
+        timezone:
+          type: string
+        effective_from:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+        created_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+      additionalProperties: false
+      required:
+      - id
+      - version_number
+      - legal_name
+      - phone
+      - registered_address_line1
+      - registered_city
+      - registered_state
+      - registered_postal_code
+      - notary_commission_number
+      - notary_is_pa_attorney
+      - non_attorney_disclaimer_text
+      - appointment_only_disclosure_text
+      - timezone
+      - effective_from
+      - created_at
+    BusinessSettingsWrite:
+      type: object
+      properties:
+        legal_name:
+          type: string
+        phone:
+          type: string
+        website:
+          oneOf:
+          - type: string
+          - type: 'null'
+        public_email:
+          oneOf:
+          - type: string
+          - type: 'null'
+        registered_address_line1:
+          type: string
+        registered_address_line2:
+          oneOf:
+          - type: string
+          - type: 'null'
+        registered_city:
+          type: string
+        registered_state:
+          type: string
+        registered_postal_code:
+          type: string
+        notary_commission_number:
+          type: string
+        notary_is_pa_attorney:
+          type: integer
+          enum:
+          - 0
+          - 1
+        non_attorney_disclaimer_text:
+          type: string
+        appointment_only_disclosure_text:
+          type: string
+        penndot_disclosure_text:
+          oneOf:
+          - type: string
+          - type: 'null'
+        private_value_target_cents:
+          oneOf:
+          - type: integer
+            description: Integer US cents
+          - type: 'null'
+        invoice_number_prefix:
+          oneOf:
+          - type: string
+          - type: 'null'
+        receipt_number_prefix:
+          oneOf:
+          - type: string
+          - type: 'null'
+        request_reference_prefix:
+          oneOf:
+          - type: string
+          - type: 'null'
+        timezone:
+          type: string
+      additionalProperties: false
+      required:
+      - legal_name
+      - phone
+      - registered_address_line1
+      - registered_city
+      - registered_state
+      - registered_postal_code
+      - notary_commission_number
+      - notary_is_pa_attorney
+      - non_attorney_disclaimer_text
+      - appointment_only_disclosure_text
+      - timezone
+    QrCode:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        code:
+          type: string
+        location_id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        service_type_code:
+          $ref: '#/components/schemas/ServiceType'
+        label:
+          oneOf:
+          - type: string
+          - type: 'null'
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+        location_name:
+          type: string
+        tagged_request_count:
+          type: integer
+        sign_document_id:
+          oneOf:
+          - type: string
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+            description: ULID
+          - type: 'null'
+      additionalProperties: false
+      description: 'is_active false means retired. A retired code still resolves: GET /q/{code} returns 302 with qr_status=unknown.'
+      required:
+      - id
+      - code
+      - location_id
+      - service_type_code
+      - is_active
+      - created_at
+      - location_name
+      - tagged_request_count
+    CalendarAppointment:
+      type: object
+      properties:
+        request_id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        request_reference:
+          type: string
+        status:
+          $ref: '#/components/schemas/RequestStatus'
+        start_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+        end_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+        customer_name:
+          type: string
+        service_type:
+          $ref: '#/components/schemas/ServiceType'
+        location_display:
+          oneOf:
+          - type: string
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - request_id
+      - request_reference
+      - status
+      - start_at
+      - customer_name
+      - service_type
+    CalendarRequested:
+      type: object
+      properties:
+        request_id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        request_reference:
+          type: string
+        timing_type:
+          $ref: '#/components/schemas/TimingType'
+        requested_start_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+        customer_name:
+          type: string
+        urgency:
+          type: string
+          enum:
+          - asap
+          - same_day
+          - future
+      additionalProperties: false
+      required:
+      - request_id
+      - request_reference
+      - timing_type
+      - customer_name
+      - urgency
+    CalendarBlock:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        kind:
+          type: string
+          enum:
+          - available
+          - unavailable
+          - busy
+          - travel_buffer
+          - hold
+          - note
+        starts_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+        ends_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+        title:
+          oneOf:
+          - type: string
+          - type: 'null'
+        notes:
+          oneOf:
+          - type: string
+          - type: 'null'
+        request_id:
+          oneOf:
+          - type: string
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+            description: ULID
+          - type: 'null'
+        canceled_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - id
+      - kind
+      - starts_at
+      - ends_at
+    AvailabilityMode:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        mode:
+          type: string
+          enum:
+          - available
+          - busy
+          - busy_detailing
+          - reviewing_requests
+          - unavailable
+          - custom
+        custom_label:
+          oneOf:
+          - type: string
+          - type: 'null'
+        starts_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC
+        ends_at:
+          oneOf:
+          - type: string
+            format: date-time
+            description: ISO-8601 UTC
+          - type: 'null'
+        note:
+          oneOf:
+          - type: string
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - id
+      - mode
+      - starts_at
+    ExportStatus:
+      type: object
+      properties:
+        backup_run_id:
+          type: string
+          pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          description: ULID
+        status:
+          type: string
+          enum:
+          - running
+          - succeeded
+          - failed
+        download_url:
+          oneOf:
+          - type: string
+            description: Short-lived signed URL. Null until status is succeeded.
+          - type: 'null'
+      additionalProperties: false
+      required:
+      - backup_run_id
+      - status
+      - download_url
+    QuoteStaleError:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              const: quote_stale
+            message:
+              type: string
+            details:
+              type: object
+              properties:
+                preview:
+                  $ref: '#/components/schemas/QuotePreview'
+              additionalProperties: false
+              required:
+              - preview
+            request_id:
+              oneOf:
+              - type: string
+              - type: 'null'
+          additionalProperties: false
+          required:
+          - code
+          - message
+          - details
+      additionalProperties: false
+      required:
+      - error
     Feasibility:
       type: object
       properties:
@@ -9035,13 +10180,9 @@ components:
           type: object
           properties:
             appointment_only:
-              oneOf:
-              - type: string
-              - type: 'null'
+              type: string
             non_attorney:
-              oneOf:
-              - type: string
-              - type: 'null'
+              type: string
             penndot:
               oneOf:
               - type: string
@@ -9049,12 +10190,22 @@ components:
             requested_time_notice:
               type: string
           additionalProperties: false
+          description: appointment_only and non_attorney are always present. The notary is not a PA attorney (notary_is_pa_attorney=0), so non_attorney is the verbatim disclaimer.
+          required:
+          - appointment_only
+          - non_attorney
+          - requested_time_notice
         agreement:
           $ref: '#/components/schemas/AgreementPublic'
         routes_available:
           type: boolean
         turnstile_site_key:
           type: string
+        maps_embed_key:
+          oneOf:
+          - type: string
+            description: Referrer-restricted Maps Embed API key. Public by design. Null until configured.
+          - type: 'null'
         business:
           $ref: '#/components/schemas/BusinessHeader'
         pricing_settings_version_number:

@@ -84,6 +84,9 @@ CREATE TABLE invoices (
   subtotal_discounts_cents            INTEGER NOT NULL DEFAULT 0 CHECK (subtotal_discounts_cents <= 0),
   total_cents                 INTEGER NOT NULL DEFAULT 0 CHECK (total_cents >= 0),
   notes_customer              TEXT,
+  -- Ordered, enabled payment methods snapshotted at issue. Immutable afterward.
+  -- JSON array of {code, label, enabled, instructions, sort_order}.
+  accepted_payment_methods_json TEXT CHECK (accepted_payment_methods_json IS NULL OR (json_valid(accepted_payment_methods_json) AND json_type(accepted_payment_methods_json) = 'array')),
   corrects_invoice_id         TEXT REFERENCES invoices(id),
   created_at                  TEXT NOT NULL,
   created_by                  TEXT NOT NULL REFERENCES admin_users(id),
@@ -98,7 +101,8 @@ CREATE TABLE invoices (
   CHECK (total_cents = subtotal_statutory_cents + subtotal_electronic_cents + subtotal_travel_coordination_cents + subtotal_optional_services_cents + subtotal_discounts_cents),
   CHECK (status = 'draft' OR status = 'void' OR (invoice_number IS NOT NULL AND issued_at IS NOT NULL AND issued_by IS NOT NULL)),
   CHECK (status <> 'draft' OR invoice_number IS NULL),
-  CHECK (status <> 'void' OR (voided_at IS NOT NULL AND voided_by IS NOT NULL AND void_reason IS NOT NULL))
+  CHECK (status <> 'void' OR (voided_at IS NOT NULL AND voided_by IS NOT NULL AND void_reason IS NOT NULL)),
+  CHECK (status <> 'issued' OR accepted_payment_methods_json IS NOT NULL)
 );
 CREATE INDEX invoices_request ON invoices(request_id);
 CREATE INDEX invoices_customer ON invoices(customer_id, created_at);
@@ -113,6 +117,11 @@ CREATE TRIGGER invoices_issue_number_guard BEFORE UPDATE OF status ON invoices
 WHEN OLD.status = 'draft' AND NEW.status = 'issued' AND NEW.invoice_number IS NOT
      COALESCE((SELECT MAX(invoice_number) FROM invoices), (SELECT start_value - 1 FROM number_sequences WHERE name = 'invoice')) + 1
 BEGIN SELECT RAISE(ABORT, 'invoices: invoice_number must be the next sequential number'); END;
+
+-- The Worker copies the ordered, enabled payment methods onto the invoice in the same UPDATE that issues it.
+CREATE TRIGGER invoices_snapshot_payment_methods BEFORE UPDATE OF status ON invoices
+WHEN OLD.status = 'draft' AND NEW.status = 'issued' AND NEW.accepted_payment_methods_json IS NULL
+BEGIN SELECT RAISE(ABORT, 'invoices: accepted payment methods must be snapshotted at issue'); END;
 
 -- Correction target must be void (void original first in the same batch).
 CREATE TRIGGER invoices_correction_guard BEFORE UPDATE OF status ON invoices
@@ -137,6 +146,7 @@ WHEN OLD.status <> 'draft' AND NOT (
   AND NEW.subtotal_optional_services_cents IS OLD.subtotal_optional_services_cents
   AND NEW.subtotal_discounts_cents IS OLD.subtotal_discounts_cents
   AND NEW.total_cents IS OLD.total_cents AND NEW.notes_customer IS OLD.notes_customer
+  AND NEW.accepted_payment_methods_json IS OLD.accepted_payment_methods_json
   AND NEW.corrects_invoice_id IS OLD.corrects_invoice_id AND NEW.created_at IS OLD.created_at
   AND NEW.created_by IS OLD.created_by AND NEW.issued_at IS OLD.issued_at AND NEW.issued_by IS OLD.issued_by
   AND NEW.due_date IS OLD.due_date AND NEW.idempotency_key IS OLD.idempotency_key
@@ -297,6 +307,8 @@ CREATE TABLE receipts (
   total_paid_cents      INTEGER NOT NULL CHECK (total_paid_cents >= 0),   -- net of refunds, at issue time
   balance_remaining_cents INTEGER NOT NULL,
   snapshot_json         TEXT NOT NULL CHECK (json_valid(snapshot_json)),    -- itemized lines + business header + payer + method/date
+  -- Same payment-method snapshot as the invoice, copied at receipt issue. Immutable.
+  accepted_payment_methods_json TEXT NOT NULL CHECK (json_valid(accepted_payment_methods_json) AND json_type(accepted_payment_methods_json) = 'array'),
   business_settings_version_id TEXT NOT NULL REFERENCES business_settings_versions(id),
   status                TEXT NOT NULL DEFAULT 'issued' CHECK (status IN ('issued','void')),
   corrects_receipt_id   TEXT REFERENCES receipts(id),
@@ -324,6 +336,7 @@ WHEN NOT (
   AND NEW.invoice_id IS OLD.invoice_id AND NEW.payment_id IS OLD.payment_id AND NEW.refund_id IS OLD.refund_id
   AND NEW.amount_cents IS OLD.amount_cents AND NEW.total_paid_cents IS OLD.total_paid_cents
   AND NEW.balance_remaining_cents IS OLD.balance_remaining_cents AND NEW.snapshot_json IS OLD.snapshot_json
+  AND NEW.accepted_payment_methods_json IS OLD.accepted_payment_methods_json
   AND NEW.business_settings_version_id IS OLD.business_settings_version_id
   AND NEW.corrects_receipt_id IS OLD.corrects_receipt_id AND NEW.issued_at IS OLD.issued_at
   AND NEW.issued_by IS OLD.issued_by AND NEW.idempotency_key IS OLD.idempotency_key

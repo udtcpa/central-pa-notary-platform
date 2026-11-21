@@ -78,8 +78,9 @@ I understand that a notarial act may be declined when legal requirements are not
 
 Any material changes to the agreed scope or financial obligation will be presented for my review and acceptance before additional charges are incurred.', 'be07fa345b667d543d5c31f3ebf630db881e30d38887b513cbeed6a33729a802', 'draft', '2026-11-21T06:00:00.000Z');
 
--- Payment methods (display only, Q-FIN-1). Recorded manually. No processor integration. No card data.
--- {code, label, enabled, instructions, sort_order} in display order.
+-- Payment methods (display only, Q-FIN-1 closed). Recorded manually. No processor integration. No card data.
+-- sort_order 1-9, enabled=1 (active), instructions NULL (customer instructions not provided yet).
+-- {code, label, enabled, instructions, sort_order} in display order. Codes are stripe_card, not card_stripe.
 INSERT INTO payment_methods (code, label, enabled, instructions, sort_order, updated_at) VALUES
   ('stripe_card', 'Card via Stripe', 1, NULL, 1, '2026-11-21T06:00:00.000Z'),
   ('tap_to_pay', 'Tap to Pay', 1, NULL, 2, '2026-11-21T06:00:00.000Z'),

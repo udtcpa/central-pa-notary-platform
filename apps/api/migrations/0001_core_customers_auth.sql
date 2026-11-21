@@ -50,7 +50,7 @@ CREATE TABLE business_settings_versions (
   registered_state                TEXT NOT NULL,
   registered_postal_code          TEXT NOT NULL,
   notary_commission_number        TEXT NOT NULL,
-  notary_is_pa_attorney           INTEGER CHECK (notary_is_pa_attorney IN (0,1)), -- NULL = not yet answered (§21 disclaimer)
+  notary_is_pa_attorney           INTEGER NOT NULL CHECK (notary_is_pa_attorney IN (0,1)), -- 0 = not an attorney; disclaimer must show (Q-LEGAL-2)
   non_attorney_disclaimer_text    TEXT,
   appointment_only_disclosure_text TEXT,
   penndot_disclosure_text         TEXT,

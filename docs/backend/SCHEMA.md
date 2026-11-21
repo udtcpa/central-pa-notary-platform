@@ -17,7 +17,7 @@ Files: `apps/api/migrations/0001_core_customers_auth.sql`, `0002_services_pricin
 | Table | Purpose | Key rules | Spec |
 |---|---|---|---|
 | `admin_users` | Admin identities mapped from Cloudflare Access (email/sub) + role `owner/admin/readonly` | inactive/revoked → 403; role proposal (Q-AUTH-1) | §3.2, §18 |
-| `business_settings_versions` | Business header (name, address, phone, commission #), disclosures, attorney flag, private value target, number prefixes | append-only (triggers); invoices/receipts reference the version used | §10.4, §15.1, §21 |
+| `business_settings_versions` | Business header (name, address, phone, commission #), disclosures, attorney flag, private value target, number prefixes | append-only (triggers); `notary_is_pa_attorney` is NOT NULL (seeded 0); invoices/receipts reference the version used | §10.4, §15.1, §21 |
 | `locations` | `registered_business`, `office_of_record`, `special_meeting` (Ultimate Detailing, `qr_slug`), `dispatch_origin` (`home_base`/`ultimate_detailing`/`temporary`, always `is_private=1`) | one default origin; private rows never serialized to public/portal | §5.1–5.3, §21 |
 | `customers` | Name, mobile, email; archive/merge | no card data, no ID photos | §4.2, §17, §18 |
 | `marketing_consent_events` | Separate marketing consent log | append-only | §14 |
@@ -57,14 +57,14 @@ Files: `apps/api/migrations/0001_core_customers_auth.sql`, `0002_services_pricin
 ### 0004 financial
 | Table | Purpose | Key rules | Spec |
 |---|---|---|---|
-| `payment_methods` | Display-only methods: `code`, `label`, `enabled`, `instructions`, `sort_order`. Closed codes `stripe_card`, `tap_to_pay`, `cash`, `zelle`, `venmo`, `x_money`, `cash_app`, `paypal`, `check` | no delete; seeded (Q-FIN-1 resolved); payments and refunds CHECK the same codes; recorded manually; no card data | §15.2, §19 |
+| `payment_methods` | Display-only methods: `code`, `label`, `enabled` (active flag), `instructions` (customer instructions), `sort_order`. Closed codes `stripe_card`, `tap_to_pay`, `cash`, `zelle`, `venmo`, `x_money`, `cash_app`, `paypal`, `check` | no delete; seeded sort_order 1–9, enabled=1, instructions NULL (Q-FIN-1 resolved); payments and refunds CHECK the same codes; recorded manually; no card data | §15.2, §19 |
 | `number_sequences` | Start values for invoice/receipt numbers | locked once numbers issued | §15.2 |
 | `documents` | R2 registry for PDFs/signatures/exports (sha256) | append-only | §15.3 |
-| `invoices` | Header snapshot (business version, bill-to/paying party, service date, location), subtotals A–E, total, `corrects_invoice_id` | `draft→issued→void`; **gapless** `invoice_number = max+1` at issue (trigger); subtotals must equal lines; frozen after issue (only void + PDF link once); no delete | §15 |
+| `invoices` | Header snapshot (business version, bill-to/paying party, service date, location), subtotals A–E, total, `corrects_invoice_id`, `accepted_payment_methods_json` | `draft→issued→void`; **gapless** `invoice_number = max+1` at issue (trigger); subtotals must equal lines; enabled payment methods snapshotted as a JSON array at issue and frozen with the invoice; no delete | §15 |
 | `invoice_line_items` | Lines (no pending); A/B require `billing_confirmed_by_admin=1` | frozen after issue; A/B ≤ statutory max | §8, §15.2, test 34 |
 | `payments` | Manual payments (partial, multiple, multiple payers), method, reference (card-like 13+ digit runs rejected) | only against issued invoices; `recorded→void` only; no delete; `idempotency_key UNIQUE` | §15.2, §18 |
 | `refunds` | Against a payment | Σ refunds ≤ payment; void-only; payment can’t be voided while refunds stand | §15.2 |
-| `receipts` | Immutable itemized snapshot for a payment or refund; balance at issue | gapless `receipt_number`; must match a recorded payment/refund amount; void + corrected receipt | §15 |
+| `receipts` | Immutable itemized snapshot for a payment or refund; balance at issue; `accepted_payment_methods_json` copied at issue | gapless `receipt_number`; must match a recorded payment/refund amount; payment-method snapshot required and frozen; void + corrected receipt | §15 |
 | views `v_invoice_balances`, `v_invoice_payment_state`, `v_customer_balances` | paid/refunded/balance and `unpaid/partially_paid/paid/overpaid/refunded` derived (never stored → can’t drift) | | §15.2, §17 |
 
 ### 0005 audit / notifications / devices / portal

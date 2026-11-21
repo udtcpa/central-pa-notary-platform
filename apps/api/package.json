@@ -9,6 +9,7 @@
     "openapi:generate": "python3 tools/gen_openapi.py"
   },
   "dependencies": {
+    "@central-pa-notary/print": "workspace:*",
     "hono": "^4.10.7"
   },
   "devDependencies": {
