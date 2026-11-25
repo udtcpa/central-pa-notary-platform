@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#12324D</color>
+    <color name="alarm_bg">#1A0E0E</color>
+    <color name="alarm_accent">#F2D6D6</color>
+</resources>
