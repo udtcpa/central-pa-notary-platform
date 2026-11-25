@@ -3,6 +3,7 @@ dist
 .wrangler
 pnpm-lock.yaml
 docs
+packages/quote-engine/RULES_SPEC.md
 apps/api/migrations
 apps/api/seeds
 apps/api/openapi.yaml

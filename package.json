@@ -8,6 +8,7 @@
     "typecheck": "tsc -p apps/api && tsc -p apps/web && tsc -p packages/quote-engine && tsc -p packages/print",
     "openapi:generate": "python3 apps/api/tools/gen_openapi.py",
     "openapi:lint": "redocly lint apps/api/openapi.yaml",
+    "test:quote": "node --experimental-strip-types packages/quote-engine/tests/run.ts",
     "test:smoke": "python3 apps/api/tests/smoke_test.py",
     "test:d1": "bash apps/api/tests/d1_local_check.sh"
   },
