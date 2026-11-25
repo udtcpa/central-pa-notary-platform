@@ -1,7 +1,12 @@
 import type { Hono } from 'hono';
 import type { AdminPrincipal } from './admin-auth.ts';
 import { normalizePayeeHandle } from './payee-handle.ts';
-import { correctInvoice, createQuoteRevision, previewQuoteRevision, sendQuoteRevision } from './revisions.ts';
+import {
+  correctInvoice,
+  createQuoteRevision,
+  previewQuoteRevision,
+  sendQuoteRevision,
+} from './revisions.ts';
 import {
   jsonError,
   many,
@@ -501,15 +506,15 @@ export function mountAdmin(app: App): void {
     previewQuoteRevision(c.env.DB, c.req.param('quote_id'), await c.req.json()),
   );
   app.post('/api/admin/quotes/:quote_id/versions', async (c) =>
-    createQuoteRevision(c.env.DB, c.req.param('quote_id'), c.get('adminUser').id, await c.req.json()),
-  );
-  app.post('/api/admin/quotes/:quote_id/versions/:version_number/send', async (c) =>
-    sendQuoteRevision(
+    createQuoteRevision(
       c.env.DB,
       c.req.param('quote_id'),
-      Number(c.req.param('version_number')),
       c.get('adminUser').id,
+      await c.req.json(),
     ),
+  );
+  app.post('/api/admin/quotes/:quote_id/versions/:version_number/send', async (c) =>
+    sendQuoteRevision(c.env.DB, c.req.param('quote_id'), Number(c.req.param('version_number'))),
   );
   app.post('/api/admin/quotes/:quote_id/versions/:version_number/withdraw', async (c) => {
     const failed = await runBatch(c.env.DB, [
@@ -843,7 +848,12 @@ export function mountAdmin(app: App): void {
 
   app.post('/api/admin/invoices/:invoice_id/correct', async (c) => {
     const body = (await c.req.json()) as { reason?: string };
-    return correctInvoice(c.env.DB, c.req.param('invoice_id'), c.get('adminUser').id, body.reason ?? '');
+    return correctInvoice(
+      c.env.DB,
+      c.req.param('invoice_id'),
+      c.get('adminUser').id,
+      body.reason ?? '',
+    );
   });
   app.get('/api/admin/invoices/:invoice_id/pdf', (c) =>
     pdfResponse(simplePdf('Invoice', [c.req.param('invoice_id')]), 'invoice.pdf'),

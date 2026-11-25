@@ -531,10 +531,7 @@ await check('quote revisions and invoice corrections persist new rows', async ()
     .get(issued.id) as { n: number };
   const corrected = await call(
     `/api/admin/invoices/${issued.id}/correct`,
-    jsonBody(
-      { reason: 'wrong coordination amount' },
-      { 'X-Dev-Admin-Email': 'owner@x.test' },
-    ),
+    jsonBody({ reason: 'wrong coordination amount' }, { 'X-Dev-Admin-Email': 'owner@x.test' }),
   );
   const correctedBody = (await corrected.json()) as {
     id: string;
