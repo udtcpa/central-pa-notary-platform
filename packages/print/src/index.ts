@@ -3,7 +3,7 @@
  * Frontend owns this package. Layouts are pure TypeScript and DOM-free (pdf-lib).
  * The Worker renderer imports these functions.
  */
-import { renderQrSignPdf, renderSimplePdf } from './pdf';
+import { renderQrSignPdf, renderSimplePdf } from './pdf.ts';
 
 export interface PaymentMethodLine {
   code: string;

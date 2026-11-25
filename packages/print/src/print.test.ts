@@ -1,7 +1,7 @@
 import { inflateSync } from 'node:zlib';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { renderInvoicePdf, renderQrSign, renderQuote, renderReceiptPdf } from './index';
+import { renderInvoicePdf, renderQrSign, renderQuote, renderReceiptPdf } from './index.ts';
 
 function textOf(bytes: Uint8Array): string {
   const raw = Buffer.from(bytes).toString('latin1');

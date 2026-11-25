@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import QRCode from 'qrcode';
-import { NON_ATTORNEY_DISCLAIMER, ULTIMATE_DETAILING_DISCLOSURE } from './copy-text';
+import { NON_ATTORNEY_DISCLAIMER, ULTIMATE_DETAILING_DISCLOSURE } from './copy-text.ts';
 
 const PAGE_W = 612;
 const PAGE_H = 792;
