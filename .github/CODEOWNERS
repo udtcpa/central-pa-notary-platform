@@ -1,0 +1,4 @@
+# The Backend Lead owns schema changes.
+# All migration edits must go through the Backend Lead.
+/apps/api/migrations/ @udtcpa
+/apps/api/seeds/ @udtcpa

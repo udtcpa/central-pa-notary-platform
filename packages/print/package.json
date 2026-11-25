@@ -1,0 +1,13 @@
+{
+  "name": "@central-pa-notary/print",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DOM-free pdf-lib layouts. Owned by Frontend. Imported by the Worker PDF renderer.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

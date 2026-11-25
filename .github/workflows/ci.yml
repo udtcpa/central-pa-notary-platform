@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Migrations on main are immutable
+        run: bash scripts/check-migrations-immutable.sh
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyYAML
+        run: python3 -m pip install pyyaml
+
+      - name: SQLite smoke tests
+        run: python3 apps/api/tests/smoke_test.py
+
+      - name: QR redirect and admin auth tests
+        run: |
+          node --experimental-strip-types apps/api/tests/qr-redirect.test.ts
+          node --experimental-strip-types apps/api/tests/admin-auth.test.ts
+
+      - name: Apply migrations and seed to local D1
+        run: bash apps/api/tests/d1_local_check.sh
+
+      - name: Lint OpenAPI
+        run: pnpm openapi:lint

@@ -1,0 +1,10 @@
+{
+  "name": "@central-pa-notary/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Placeholder for the public booking site and the admin UI.",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}
