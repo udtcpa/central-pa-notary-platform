@@ -1,12 +1,19 @@
 import { Hono } from 'hono';
 import { authorizeAdmin, roleAllows, type AdminPrincipal, type EnvAuth } from './admin-auth.ts';
+import { mountAdmin } from './mount-admin.ts';
+import { mountPublic } from './mount-public.ts';
 import { handleQrRequest } from './qr.ts';
 
 export interface Env extends EnvAuth {
   DB: D1Database;
-  /** Off unless the string is exactly "true". Email also requires the DB feature flags. */
+  /** Off unless the string is exactly "true". Email also requires the DB feature flags. Resend is not called. */
   EMAIL_ENABLED: string;
-  ASSETS: Fetcher;
+  /** Mapbox public token. Set with `wrangler secret put MAPBOX_TOKEN`. Never commit it. */
+  MAPBOX_TOKEN?: string;
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
+  PREVIEW_TOKEN_KEY?: string;
+  ASSETS?: Fetcher;
 }
 
 type Vars = { adminUser: AdminPrincipal };
@@ -42,6 +49,9 @@ app.get('/api/admin/me', (c) => {
   return c.json({ user: { id: user.id, email: user.email, role: user.role } });
 });
 
+mountPublic(app as never);
+mountAdmin(app as never);
+
 /** Booking HTML is only for the public host. Admin HTML is only for the Access-protected host. */
 function htmlEntry(host: string): '/book/index.html' | '/admin/index.html' | null {
   const name = host.split(':')[0];
@@ -59,6 +69,7 @@ app.all('*', async (c) => {
   if (!entry) {
     return c.json({ error: { code: 'not_found', message: 'Not found' } }, 404);
   }
+  if (!c.env.ASSETS) return c.json({ error: { code: 'not_found', message: 'Not found' } }, 404);
   const url = new URL(entry, c.req.url);
   return c.env.ASSETS.fetch(new Request(url.toString(), c.req.raw));
 });

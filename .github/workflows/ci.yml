@@ -45,6 +45,11 @@ jobs:
           node --experimental-strip-types apps/api/tests/qr-redirect.test.ts
           node --experimental-strip-types apps/api/tests/admin-auth.test.ts
 
+      - name: Quote engine and API acceptance
+        run: |
+          node --experimental-strip-types packages/quote-engine/src/compute.test.ts
+          node --experimental-strip-types apps/api/tests/section23.test.ts
+
       - name: Apply migrations and seed to local D1
         run: bash apps/api/tests/d1_local_check.sh
 
