@@ -24,6 +24,7 @@ import { toPublicLocations, type LocationRow } from './serializers/public.ts';
 interface EnvMaps {
   DB: D1Database;
   EMAIL_ENABLED: string;
+  ENVIRONMENT?: string;
   MAPBOX_TOKEN?: string;
   TURNSTILE_SECRET?: string;
   TURNSTILE_SITE_KEY?: string;
@@ -344,7 +345,15 @@ export function mountPublic(app: App): void {
     }
     const turnstile = String(body.turnstile_token ?? '');
     if (!turnstile) return jsonError(422, 'turnstile_failed', 'Turnstile token is required');
-    if (c.env.TURNSTILE_SECRET) {
+    const localBypass = c.env.ENVIRONMENT === 'local' && !c.env.TURNSTILE_SECRET;
+    if (!localBypass) {
+      if (!c.env.TURNSTILE_SITE_KEY || !c.env.TURNSTILE_SECRET) {
+        return jsonError(
+          503,
+          'misconfigured',
+          'Turnstile is not configured. Set Worker secrets TURNSTILE_SITE_KEY and TURNSTILE_SECRET.',
+        );
+      }
       const verify = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

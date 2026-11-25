@@ -1,6 +1,7 @@
 import type { Hono } from 'hono';
 import type { AdminPrincipal } from './admin-auth.ts';
 import { normalizePayeeHandle } from './payee-handle.ts';
+import { correctInvoice, createQuoteRevision, previewQuoteRevision, sendQuoteRevision } from './revisions.ts';
 import {
   jsonError,
   many,
@@ -497,11 +498,18 @@ export function mountAdmin(app: App): void {
   });
 
   app.post('/api/admin/quotes/:quote_id/versions/preview', async (c) =>
-    c.json({ ok: true, is_material: true }),
+    previewQuoteRevision(c.env.DB, c.req.param('quote_id'), await c.req.json()),
   );
-  app.post('/api/admin/quotes/:quote_id/versions', async (c) => c.json({ ok: true }, 201));
+  app.post('/api/admin/quotes/:quote_id/versions', async (c) =>
+    createQuoteRevision(c.env.DB, c.req.param('quote_id'), c.get('adminUser').id, await c.req.json()),
+  );
   app.post('/api/admin/quotes/:quote_id/versions/:version_number/send', async (c) =>
-    c.json({ ok: true }),
+    sendQuoteRevision(
+      c.env.DB,
+      c.req.param('quote_id'),
+      Number(c.req.param('version_number')),
+      c.get('adminUser').id,
+    ),
   );
   app.post('/api/admin/quotes/:quote_id/versions/:version_number/withdraw', async (c) => {
     const failed = await runBatch(c.env.DB, [
@@ -833,7 +841,10 @@ export function mountAdmin(app: App): void {
     return c.json({ status: 'void' });
   });
 
-  app.post('/api/admin/invoices/:invoice_id/correct', async (c) => c.json({ ok: true }, 201));
+  app.post('/api/admin/invoices/:invoice_id/correct', async (c) => {
+    const body = (await c.req.json()) as { reason?: string };
+    return correctInvoice(c.env.DB, c.req.param('invoice_id'), c.get('adminUser').id, body.reason ?? '');
+  });
   app.get('/api/admin/invoices/:invoice_id/pdf', (c) =>
     pdfResponse(simplePdf('Invoice', [c.req.param('invoice_id')]), 'invoice.pdf'),
   );
@@ -1553,7 +1564,11 @@ export function mountAdmin(app: App): void {
       app_version?: string;
       os_version?: string;
       model?: string;
+      fcm_token?: string;
     };
+    if (Object.prototype.hasOwnProperty.call(body, 'fcm_token')) {
+      return jsonError(400, 'bad_request', 'Enrollment uses the AlarmHub device credential only');
+    }
     const code = await one<{
       id: string;
       created_by_user_id: string;
@@ -1594,13 +1609,6 @@ export function mountAdmin(app: App): void {
       { device_id: id, device_credential: credential, settings: { enabled: true, mode: 'all' } },
       201,
     );
-  });
-
-  app.put('/api/device/fcm-token', async (c) => {
-    const device = await deviceFromBearer(c.env.DB, c.req.header('authorization'));
-    if (!device || device.revoked_at)
-      return jsonError(401, 'unauthenticated', 'Device credential required');
-    return c.json({ ok: true, firebase: false });
   });
 
   app.post('/api/device/heartbeat', async (c) => {

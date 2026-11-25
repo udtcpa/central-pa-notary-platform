@@ -60,7 +60,11 @@ for (const file of readdirSync(join(root, 'migrations'))
   .sort()) {
   sqlite.exec(readFileSync(join(root, 'migrations', file), 'utf8'));
 }
-sqlite.exec(readFileSync(join(root, 'seeds', '0001_defaults_from_spec_v1_2.sql'), 'utf8'));
+for (const file of readdirSync(join(root, 'seeds'))
+  .filter((name) => name.endsWith('.sql'))
+  .sort()) {
+  sqlite.exec(readFileSync(join(root, 'seeds', file), 'utf8'));
+}
 
 const env = { DB: db, EMAIL_ENABLED: 'false', ENVIRONMENT: 'local', MAPBOX_TOKEN: undefined };
 
@@ -197,11 +201,16 @@ await check('group signing is flagged and still quotes known charges', async () 
 let previewToken = '';
 let requestId = '';
 await check('submit stores a new request and does not confirm it', async () => {
-  await sqlite
-    .prepare(
-      "UPDATE agreement_versions SET status = 'active', activated_at = '2026-11-21T06:00:00.000Z'",
-    )
-    .run();
+  const agreementRow = sqlite
+    .prepare("SELECT status FROM agreement_versions WHERE id = '01JDEFAULTAGREEMENT0000001'")
+    .get() as { status: string };
+  if (agreementRow.status !== 'active') {
+    sqlite
+      .prepare(
+        "UPDATE agreement_versions SET status = 'active', activated_at = '2026-11-21T06:00:00.000Z'",
+      )
+      .run();
+  }
   const preview = await call(
     '/api/public/quotes/preview',
     jsonBody({
@@ -455,21 +464,15 @@ await check('acknowledging an alarm does not confirm the appointment', async () 
   assert.equal(code.status, 201, JSON.stringify(codeBody));
   const enrolled = await call(
     '/api/device/enroll',
-    jsonBody({ enrollment_code: codeBody.code, label: 'Pixel', fcm_token: 'ignored' }),
+    jsonBody({ enrollment_code: codeBody.code, label: 'Pixel', app_version: '1' }),
   );
-  const enrolledBody = (await enrolled.json()) as { device_credential: string };
+  const enrolledBody = (await enrolled.json()) as { device_id: string; device_credential: string };
   assert.equal(enrolled.status, 201, JSON.stringify(enrolledBody));
-  const fcm = await call(
-    '/api/device/fcm-token',
-    jsonBody(
-      { fcm_token: 'not-used' },
-      { authorization: `Bearer ${enrolledBody.device_credential}` },
-      'PUT',
-    ),
-  );
-  const fcmBody = (await fcm.json()) as { firebase: boolean };
-  assert.equal(fcm.status, 200);
-  assert.equal(fcmBody.firebase, false);
+  const storedDevice = sqlite
+    .prepare('SELECT credential_sha256, fcm_token FROM devices WHERE id = ?')
+    .get(enrolledBody.device_id) as { credential_sha256: string; fcm_token: string | null };
+  assert.equal(storedDevice.fcm_token, null);
+  assert.equal(storedDevice.credential_sha256.length, 64);
   const alarmId = '01ALARMTEST00000000000001';
   sqlite
     .prepare(
@@ -517,6 +520,233 @@ await check('export is recorded and maps source does not mention Google', async 
     body.tables.some((name) => name.toLowerCase().includes('journal')),
     false,
   );
+});
+
+await check('quote revisions and invoice corrections persist new rows', async () => {
+  const issued = sqlite.prepare("SELECT id FROM invoices WHERE status = 'issued'").get() as {
+    id: string;
+  };
+  const beforeLines = sqlite
+    .prepare('SELECT COUNT(*) AS n FROM invoice_line_items WHERE invoice_id = ?')
+    .get(issued.id) as { n: number };
+  const corrected = await call(
+    `/api/admin/invoices/${issued.id}/correct`,
+    jsonBody(
+      { reason: 'wrong coordination amount' },
+      { 'X-Dev-Admin-Email': 'owner@x.test' },
+    ),
+  );
+  const correctedBody = (await corrected.json()) as {
+    id: string;
+    status: string;
+    corrects_invoice_id: string;
+    line_count: number;
+  };
+  assert.equal(corrected.status, 201, JSON.stringify(correctedBody));
+  assert.equal(correctedBody.corrects_invoice_id, issued.id);
+  assert.equal(correctedBody.status, 'draft');
+  assert.equal(correctedBody.line_count, beforeLines.n);
+  const original = sqlite
+    .prepare('SELECT status, void_reason FROM invoices WHERE id = ?')
+    .get(issued.id) as { status: string; void_reason: string };
+  assert.equal(original.status, 'void');
+  assert.equal(original.void_reason, 'wrong coordination amount');
+  const draftInvoice = sqlite
+    .prepare('SELECT status, corrects_invoice_id FROM invoices WHERE id = ?')
+    .get(correctedBody.id) as { status: string; corrects_invoice_id: string };
+  assert.equal(draftInvoice.status, 'draft');
+  assert.equal(draftInvoice.corrects_invoice_id, issued.id);
+  const copied = sqlite
+    .prepare('SELECT COUNT(*) AS n FROM invoice_line_items WHERE invoice_id = ?')
+    .get(correctedBody.id) as { n: number };
+  assert.equal(copied.n, beforeLines.n);
+  assert.equal(copied.n > 0, true);
+
+  const pat = sqlite
+    .prepare(
+      `SELECT q.id AS quote_id FROM quotes q
+       JOIN appointment_requests r ON r.id = q.request_id
+       JOIN customers c ON c.id = r.customer_id WHERE c.email = 'pat@x.test'`,
+    )
+    .get() as { quote_id: string };
+  const versionsBefore = sqlite
+    .prepare('SELECT COUNT(*) AS n FROM quote_versions WHERE quote_id = ?')
+    .get(pat.quote_id) as { n: number };
+  const preview = await call(
+    `/api/admin/quotes/${pat.quote_id}/versions/preview`,
+    jsonBody(
+      {
+        revision_reason: 'courtesy waiver',
+        admin_edits: {
+          adjustments: [
+            {
+              adjusts_line_key: 'ud_coord',
+              amount_cents: -500,
+              kind: 'waiver',
+              reason: 'courtesy',
+            },
+          ],
+        },
+      },
+      { 'X-Dev-Admin-Email': 'owner@x.test' },
+    ),
+  );
+  const previewBody = (await preview.json()) as {
+    is_material: boolean;
+    classification: string;
+    persisted: boolean;
+    total_cents: number;
+  };
+  assert.equal(preview.status, 200, JSON.stringify(previewBody));
+  assert.equal(previewBody.classification, 'decrease_only');
+  assert.equal(previewBody.is_material, false);
+  assert.equal(previewBody.persisted, false);
+  assert.equal(previewBody.total_cents, 2000);
+  const versionsAfterPreview = sqlite
+    .prepare('SELECT COUNT(*) AS n FROM quote_versions WHERE quote_id = ?')
+    .get(pat.quote_id) as { n: number };
+  assert.equal(versionsAfterPreview.n, versionsBefore.n);
+
+  const created = await call(
+    `/api/admin/quotes/${pat.quote_id}/versions`,
+    jsonBody(
+      {
+        revision_reason: 'courtesy waiver',
+        send: true,
+        admin_edits: {
+          adjustments: [
+            {
+              adjusts_line_key: 'ud_coord',
+              amount_cents: -500,
+              kind: 'waiver',
+              reason: 'courtesy',
+            },
+          ],
+        },
+      },
+      { 'X-Dev-Admin-Email': 'owner@x.test' },
+    ),
+  );
+  const createdBody = (await created.json()) as {
+    quote_version_id: string;
+    status: string;
+    total_cents: number;
+    is_material: boolean;
+  };
+  assert.equal(created.status, 201, JSON.stringify(createdBody));
+  assert.equal(createdBody.status, 'accepted');
+  assert.equal(createdBody.is_material, false);
+  assert.equal(createdBody.total_cents, 2000);
+  const storedVersion = sqlite
+    .prepare(
+      'SELECT status, acceptance_basis, is_material, total_cents FROM quote_versions WHERE id = ?',
+    )
+    .get(createdBody.quote_version_id) as {
+    status: string;
+    acceptance_basis: string;
+    is_material: number;
+    total_cents: number;
+  };
+  assert.equal(storedVersion.status, 'accepted');
+  assert.equal(storedVersion.acceptance_basis, 'decrease_only_prior_acceptance');
+  assert.equal(storedVersion.is_material, 0);
+  assert.equal(storedVersion.total_cents, 2000);
+  const prior = sqlite
+    .prepare('SELECT status FROM quote_versions WHERE quote_id = ? AND version_number = 1')
+    .get(pat.quote_id) as { status: string };
+  assert.equal(prior.status, 'superseded');
+  const newLines = sqlite
+    .prepare('SELECT COUNT(*) AS n FROM quote_line_items WHERE quote_version_id = ?')
+    .get(createdBody.quote_version_id) as { n: number };
+  assert.equal(newLines.n >= 2, true);
+
+  const sam = sqlite
+    .prepare(
+      `SELECT q.id AS quote_id FROM quotes q
+       JOIN appointment_requests r ON r.id = q.request_id
+       JOIN customers c ON c.id = r.customer_id WHERE c.email = 'sam@x.test'`,
+    )
+    .get() as { quote_id: string };
+  const draftRev = await call(
+    `/api/admin/quotes/${sam.quote_id}/versions`,
+    jsonBody(
+      {
+        revision_reason: 'add scanning',
+        send: false,
+        input_changes: { scanning_packages: 1 },
+      },
+      { 'X-Dev-Admin-Email': 'owner@x.test' },
+    ),
+  );
+  const draftBody = (await draftRev.json()) as {
+    version_number: number;
+    status: string;
+    is_material: boolean;
+    total_cents: number;
+  };
+  assert.equal(draftRev.status, 201, JSON.stringify(draftBody));
+  assert.equal(draftBody.status, 'draft');
+  assert.equal(draftBody.is_material, true);
+  assert.equal(draftBody.total_cents, 3500);
+  const sent = await call(
+    `/api/admin/quotes/${sam.quote_id}/versions/${draftBody.version_number}/send`,
+    jsonBody({ message_to_customer: 'updated quote' }, { 'X-Dev-Admin-Email': 'owner@x.test' }),
+  );
+  const sentBody = (await sent.json()) as { status: string };
+  assert.equal(sent.status, 200, JSON.stringify(sentBody));
+  assert.equal(sentBody.status, 'sent');
+  const sentRow = sqlite
+    .prepare(
+      'SELECT status, snapshot_sha256, is_material FROM quote_versions WHERE quote_id = ? AND version_number = ?',
+    )
+    .get(sam.quote_id, draftBody.version_number) as {
+    status: string;
+    snapshot_sha256: string;
+    is_material: number;
+  };
+  assert.equal(sentRow.status, 'sent');
+  assert.equal(sentRow.is_material, 1);
+  assert.equal(sentRow.snapshot_sha256.length, 64);
+});
+
+await check('shop QR redirects to Ultimate Detailing', async () => {
+  for (const code of ['ud1', 'ultimate-detailing']) {
+    const response = await call(`/q/${code}?when=asap`);
+    const location = response.headers.get('location') ?? '';
+    assert.equal(response.status, 302, location);
+    assert.match(location, /service=ultimate_detailing/);
+    assert.match(location, /special_location_id=01JDEFAULTLOCULTIMATEDET01/);
+    assert.match(location, new RegExp(`qr=${code}`));
+    assert.equal(location.includes('qr_status=unknown'), false);
+    assert.match(location, /when=asap/);
+  }
+});
+
+await check('enrollment rejects a push token and keeps only the device credential', async () => {
+  const spec = readFileSync(join(root, 'openapi.yaml'), 'utf8');
+  assert.equal(/fcm|firebase/i.test(spec), false);
+  const code = await call(
+    '/api/admin/devices/enrollment-codes',
+    jsonBody({ label: 'Reject token' }, { 'X-Dev-Admin-Email': 'owner@x.test' }),
+  );
+  const codeBody = (await code.json()) as { code: string };
+  assert.equal(code.status, 201, JSON.stringify(codeBody));
+  const rejected = await call(
+    '/api/device/enroll',
+    jsonBody({ enrollment_code: codeBody.code, fcm_token: 'not-a-credential' }),
+  );
+  const rejectedBody = (await rejected.json()) as { error?: { code: string } };
+  assert.equal(rejected.status, 400, JSON.stringify(rejectedBody));
+  assert.equal(rejectedBody.error?.code, 'bad_request');
+  const gone = await call(
+    '/api/device/fcm-token',
+    jsonBody({ token: 'nope' }, { authorization: 'Bearer unused' }, 'PUT'),
+  );
+  assert.equal(gone.status, 404);
+  const withToken = sqlite
+    .prepare('SELECT COUNT(*) AS n FROM devices WHERE fcm_token IS NOT NULL')
+    .get() as { n: number };
+  assert.equal(withToken.n, 0);
 });
 
 if (failed) {

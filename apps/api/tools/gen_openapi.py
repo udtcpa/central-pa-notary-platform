@@ -303,7 +303,7 @@ schemas = {
         'field_hints': {'type': 'object', 'additionalProperties': obj({'is_proposed': B, 'label': S(), 'source_ref': S()}, ['is_proposed'])},
         'notes': nullable(S()), 'effective_from': nullable(TS), 'created_at': TS, 'activated_at': nullable(TS)}),
  'Device': obj({'id': ULID, 'label': S(), 'platform': S(const='android'), 'model': nullable(S()), 'app_version': nullable(S()), 'enrolled_at': TS,
-        'enrolled_by_user_id': ULID, 'last_seen_at': nullable(TS), 'revoked_at': nullable(TS), 'has_fcm_token': B}),
+        'enrolled_by_user_id': ULID, 'last_seen_at': nullable(TS), 'revoked_at': nullable(TS)}),
  'AlarmStatus': S(enum=['sent','delivered','rang','suppressed_mode','suppressed_disabled','stale','snoozed','timed_out','acknowledged','opened'],
         description='status_rank: sent=0, delivered=1, rang=2, suppressed_mode=2, suppressed_disabled=2, stale=2, snoozed=3, timed_out=4, acknowledged=5, opened=6. Server keeps the highest; ties keep the first. Every report is stored in alarm_event_reports regardless.'),
  'AlarmEvent': obj({'alarm_event_id': ULID, 'request_id': nullable(ULID), 'type': S(enum=['new_request','realert','test']), 'attempt': I(minimum=1),
@@ -580,7 +580,7 @@ op('put', '/api/admin/settings/feature-flags/{key}', 'Admin settings', 'Toggle f
 # Devices, QR, audit, users, backups
 op('get', '/api/admin/devices', 'Admin devices', 'Authorized devices', 'admin', R, resp=obj({'items': arr(ref('Device'))}))
 op('post', '/api/admin/devices/enrollment-codes', 'Admin devices', 'Mint one-time enrollment code (10 min); shown once as code + QR', 'admin', W, req=obj({'label': S()}), resp=obj({'enrollment_code_id': ULID, 'code': S(), 'expires_at': TS}), status='201')
-op('post', '/api/admin/devices/{device_id}/revoke', 'Admin devices', 'Revoke device immediately (credential + FCM token unusable)', 'admin', W, params=[P('device_id')], req=obj({'reason': S()}), resp=ref('Device'))
+op('post', '/api/admin/devices/{device_id}/revoke', 'Admin devices', 'Revoke device immediately (AlarmHub credential unusable)', 'admin', W, params=[P('device_id')], req=obj({'reason': S()}), resp=ref('Device'))
 op('post', '/api/admin/devices/{device_id}/test-alarm', 'Admin devices', 'Send test alarm (type=test, no request)', 'admin', W, params=[P('device_id')], resp=ref('AlarmEvent'), status='201', rate='6/min')
 op('get', '/api/admin/alarm-events', 'Admin devices', 'Notification history (alarm events + reports)', 'admin', R, params=[P('request_id', 'query', ULID, False), P('device_id', 'query', ULID, False), P('cursor', 'query', S(), False)], resp=obj({'items': arr(ref('AlarmEvent')), 'page': ref('Page')}))
 op('get', '/api/admin/qr-codes', 'Admin devices', 'QR sign codes with tagged-request counts', 'admin', R, resp=obj({'items': arr(ref('QrCode'))}, ['items']), tag='Admin QR')
@@ -600,11 +600,10 @@ op('get', '/api/admin/exports/{backup_run_id}', 'Admin audit', 'Export status an
 op('get', '/api/admin/backups', 'Admin audit', 'Backup/export/restore-test runs', 'admin', O, resp=obj({'items': arr({'type': 'object'})}), tag='Admin backups')
 
 # Device
-op('post', '/api/device/enroll', 'Device', 'Exchange one-time enrollment code for a device credential', 'public',
-   req=obj({'enrollment_code': S(minLength=8), 'label': S(), 'fcm_token': S(), 'app_version': S(), 'os_version': S(), 'model': S()}, ['enrollment_code','fcm_token']),
-   resp=obj({'device_id': ULID, 'device_credential': S(description='Shown once; store in Android Keystore. Sent as Authorization: Device <credential>'), 'settings': ref('AlarmSettings')}), status='201', rate='5/10min/IP',
-   desc='enrolled_by_user_id is copied from device_enrollment_codes.created_by_user_id. Code is single-use and expires.')
-op('put', '/api/device/fcm-token', 'Device', 'Register/rotate FCM token', 'device', req=obj({'fcm_token': S()}, ['fcm_token']), rate='30/hour/device')
+op('post', '/api/device/enroll', 'Device', 'Exchange one-time enrollment code for an AlarmHub device credential', 'public',
+   req=obj({'enrollment_code': S(minLength=8), 'label': S(), 'app_version': S(), 'os_version': S(), 'model': S()}, ['enrollment_code']),
+   resp=obj({'device_id': ULID, 'device_credential': S(description='Shown once; store in Android Keystore. Sent as Authorization: Bearer <credential>. This is the AlarmHub device token.'), 'settings': ref('AlarmSettings')}), status='201', rate='5/10min/IP',
+   desc='Enrollment uses the AlarmHub device credential only. A push-token field is rejected. enrolled_by_user_id is copied from device_enrollment_codes.created_by_user_id. Code is single-use and expires.')
 op('post', '/api/device/heartbeat', 'Device', 'Report app version / last seen; returns settings + availability mode', 'device',
    req=obj({'app_version': S(), 'permissions': obj({
         'notifications': B, 'full_screen': B, 'battery_exempt': B, 'dnd_override': B,
