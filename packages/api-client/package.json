@@ -1,0 +1,29 @@
+{
+  "name": "@central-pa-notary/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./public": "./src/public.ts",
+    "./portal": "./src/portal.ts",
+    "./admin": "./src/admin.ts",
+    "./errors": "./src/errors.ts",
+    "./idempotency": "./src/idempotency.ts",
+    "./fixtures": "./src/fixtures.ts",
+    "./msw-public": "./src/msw/public.ts",
+    "./msw-portal": "./src/msw/portal.ts",
+    "./msw-admin": "./src/msw/admin.ts"
+  },
+  "scripts": {
+    "gen": "openapi-typescript ../../apps/api/openapi.yaml -o src/generated/schema.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.14.0"
+  },
+  "devDependencies": {
+    "msw": "2.7.0",
+    "openapi-typescript": "^7.9.1"
+  }
+}

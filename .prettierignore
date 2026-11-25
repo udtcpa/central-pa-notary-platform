@@ -6,3 +6,8 @@ docs
 apps/api/migrations
 apps/api/seeds
 apps/api/openapi.yaml
+packages/api-client/src/generated
+.env.example
+apps/web/dist
+playwright-report
+test-results

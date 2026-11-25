@@ -1,0 +1,123 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it } from 'vitest';
+import { BookingApp } from './booking/BookingApp';
+import { AdminApp } from './admin/AdminApp';
+import {
+  meetupOver991,
+  meetupTier990,
+  protestElectronicQuote,
+  scanningQuote,
+  waitingQuote,
+} from '@central-pa-notary/api-client/fixtures';
+import { QuoteLineItems } from '@central-pa-notary/domain-ui';
+import { mapsProvider } from './maps/provider';
+import { isWrongHost } from './shared/host';
+
+function renderBooking(path = '/') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <BookingApp />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('section 23 client flows', () => {
+  it('completes a simple mobile request without confirmation language', async () => {
+    const user = userEvent.setup();
+    renderBooking('/');
+    const mobile = await screen.findByRole('button', { name: /Mobile Notary/ });
+    await user.click(mobile);
+    await user.click(await screen.findByRole('button', { name: /ASAP/ }));
+    await user.type(screen.getByLabelText('Address'), '100 Main St, Altoona, PA');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.type(screen.getByLabelText('Document description'), 'Deed');
+    expect(await screen.findByText(/Estimate \(preliminary\)/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.type(screen.getByLabelText('Full legal name'), 'Ada Lovelace');
+    await user.type(screen.getByLabelText('Mobile phone'), '8145550100');
+    await user.type(screen.getByLabelText('Email'), 'ada@example.com');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('checkbox', { name: /I accept this estimate/ }));
+    await user.type(screen.getByLabelText('Full legal name'), 'Ada Lovelace');
+    await user.click(screen.getByRole('button', { name: 'Submit request' }));
+    expect(await screen.findByRole('heading', { name: 'Request received' })).toBeInTheDocument();
+    expect(screen.getByText('This is not a confirmed appointment.')).toBeInTheDocument();
+    expect(screen.getByText(/CPN-1001/)).toBeInTheDocument();
+    expect(screen.getByText(/Save this link/)).toBeInTheDocument();
+  });
+
+  it('offers all four services and the Ultimate Detailing sentence without shop hours', async () => {
+    renderBooking('/');
+    expect(await screen.findByRole('button', { name: /Local Public Meetup/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Remote Online Notarization/ })).toBeInTheDocument();
+    expect(screen.getByText(/not a public walk-in notary office/)).toBeInTheDocument();
+    expect(document.body.textContent ?? '').not.toMatch(/9 AM/);
+    expect(document.body.textContent ?? '').not.toMatch(/Monday/);
+  });
+
+  it('stubs the map to an address field when no Mapbox token is set', () => {
+    expect(mapsProvider('')).toEqual({ name: 'stub', token: null });
+    expect(mapsProvider('pk.example')).toEqual({ name: 'mapbox', token: 'pk.example' });
+  });
+
+  it('shows the approved server amounts for the meetup jump, scanning, waiting, and one protest e-fee', () => {
+    const travel = meetupOver991.line_items
+      .filter((line) => line.category === 'C')
+      .reduce((sum, line) => sum + (line.amount_cents ?? 0), 0);
+    expect(travel).toBe(5253);
+    expect(meetupTier990.line_items.find((line) => line.code === 'meetup_tier')?.amount_cents).toBe(
+      4000,
+    );
+    expect(scanningQuote.line_items.find((line) => line.code === 'scanning')?.amount_cents).toBe(
+      1000,
+    );
+    expect(waitingQuote.line_items.find((line) => line.code === 'waiting')?.amount_cents).toBe(
+      1500,
+    );
+    expect(protestElectronicQuote.line_items.find((line) => line.code === 'efee')).toMatchObject({
+      quantity: 1,
+      amount_cents: 2000,
+    });
+    render(
+      <QuoteLineItems
+        lineItems={meetupOver991.line_items}
+        subtotals={meetupOver991.subtotals}
+        totalCents={meetupOver991.total_cents}
+        isProvisional={false}
+      />,
+    );
+    expect(screen.getByText('$7.53')).toBeInTheDocument();
+    expect(screen.getByText('$45.00')).toBeInTheDocument();
+  });
+
+  it('shows not-found on the wrong host', () => {
+    expect(isWrongHost('booking', 'app.centralpanotary.com')).toBe(true);
+    expect(isWrongHost('admin', 'book.centralpanotary.com')).toBe(true);
+    expect(isWrongHost('booking', 'localhost')).toBe(false);
+  });
+});
+
+describe('admin shell', () => {
+  it('lists requests and can open Busy Detailing', async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AdminApp />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Busy Detailing' }));
+    expect(await screen.findByText(/keeps accepting requests/)).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Incoming Requests' }));
+    expect(await screen.findByRole('link', { name: /CPN-1001/ })).toBeInTheDocument();
+  });
+});

@@ -1,0 +1,81 @@
+@import '@central-pa-notary/ui/tokens.css';
+
+body {
+  margin: 0;
+}
+a {
+  color: var(--cpn-accent);
+}
+header,
+footer,
+main {
+  padding: 1rem;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.layout {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+main {
+  flex: 1;
+  max-width: 48rem;
+}
+.admin {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: 100vh;
+}
+.sidebar {
+  padding: 1rem;
+  border-right: 1px solid var(--cpn-line);
+  background: white;
+}
+.sidebar a,
+.bottom-nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  color: var(--cpn-ink);
+}
+.bottom-nav {
+  display: none;
+}
+.service-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+.service-grid button {
+  text-align: left;
+  width: 100%;
+}
+.error {
+  background: var(--cpn-warn);
+  padding: 0.75rem;
+  border-radius: 8px;
+}
+
+@media (max-width: 720px) {
+  .admin {
+    grid-template-columns: 1fr;
+    padding-bottom: 72px;
+  }
+  .sidebar {
+    display: none;
+  }
+  .bottom-nav {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: white;
+    border-top: 1px solid var(--cpn-line);
+    justify-content: space-around;
+  }
+}
