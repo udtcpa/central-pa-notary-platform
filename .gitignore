@@ -8,3 +8,7 @@ dist/
 !.env.example
 .dev.vars
 .dev.vars.*
+.gradle/
+local.properties
+apps/android/.gradle/
+apps/android/**/build/

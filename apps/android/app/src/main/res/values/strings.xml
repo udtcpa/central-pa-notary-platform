@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CPN Dispatch</string>
+    <string name="allow_battery">Allow unrestricted battery</string>
+    <string name="allow_notifications">Allow notifications</string>
+    <string name="auto_launch_ack">I turned on Auto-launch for CPN Dispatch</string>
+    <string name="enroll">Enroll this phone</string>
+    <string name="code_hint">Enrollment code</string>
+    <string name="label_hint">Name for this phone</string>
+    <string name="acknowledge">Acknowledge</string>
+    <string name="snooze">Snooze</string>
+    <string name="open_request">Open request</string>
+    <string name="test_alarm">Test alarm</string>
+    <string name="history">Notification history</string>
+    <string name="forget">Forget this phone</string>
+    <string name="alarms_enabled">Alarms enabled</string>
+    <string name="all_requests">All requests</string>
+    <string name="asap_only">ASAP requests only</string>
+    <string name="quiet_mode">Quiet mode</string>
+    <string name="vibration">Vibration</string>
+    <string name="choose_ringtone">Choose alarm sound</string>
+    <string name="full_screen">Allow full-screen alerts</string>
+    <string name="status_channel">Dispatch connection</string>
+    <string name="alarm_channel">Request alarms</string>
+    <string name="listening">Listening for requests</string>
+    <string name="reconnecting">Reconnecting to AlarmHub</string>
+</resources>

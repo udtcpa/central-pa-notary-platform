@@ -7,6 +7,8 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/.wrangler/**',
+      '**/.gradle/**',
+      'apps/android/**/build/**',
       'docs/**',
       'apps/api/migrations/**',
       'apps/api/seeds/**',
