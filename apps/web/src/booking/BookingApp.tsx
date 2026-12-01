@@ -81,6 +81,7 @@ export function BookingApp() {
           <Route path="/book/time" element={<TimeStep />} />
           <Route path="/book/location" element={<LocationStep />} />
           <Route path="/book/details" element={<DetailsStep />} />
+          <Route path="/book/estimate" element={<EstimateStep />} />
           <Route path="/book/contact" element={<ContactStep />} />
           <Route path="/book/review" element={<ReviewStep />} />
           <Route path="/book/received/:requestId" element={<Received />} />
@@ -313,10 +314,63 @@ function DetailsStep() {
       <Button
         className="next-step"
         type="button"
-        onClick={() => navigate('/book/contact')}
-        disabled={!draft.document_description.trim()}
+        onClick={() => navigate('/book/estimate')}
+        disabled={!draft.document_description.trim() || !preview.data}
       >
-        Continue
+        See your estimate
+      </Button>
+    </div>
+  );
+}
+
+function EstimateStep() {
+  const { draft } = useDraft();
+  const config = useConfig();
+  const navigate = useNavigate();
+  const [body, setBody] = useState(() =>
+    buildPreviewBody(draft, config.data?.special_locations?.[0]?.id ?? draft.special_location_id),
+  );
+  useEffect(() => {
+    setBody(
+      buildPreviewBody(draft, config.data?.special_locations?.[0]?.id ?? draft.special_location_id),
+    );
+  }, [config.data?.special_locations, draft]);
+  const preview = useQuery({
+    queryKey: ['preview', body],
+    queryFn: async () => {
+      const result = await publicApi.preview(body);
+      if (!result.data) throw result.error ?? new Error('preview');
+      return result.data;
+    },
+  });
+  if (!draft.service_type || !draft.document_description.trim())
+    return <Navigate to="/book/details" replace />;
+  return (
+    <div>
+      <p className="step-label">Your estimate</p>
+      <h1>Price estimate</h1>
+      <p className="notice">Estimate (preliminary) until the appointment and scope are reviewed.</p>
+      {preview.data ? (
+        <div className="quote-panel">
+          <QuoteLineItems
+            lineItems={preview.data.line_items}
+            subtotals={preview.data.subtotals}
+            totalCents={preview.data.total_cents}
+            isProvisional={preview.data.is_provisional}
+            pendingMessages={preview.data.pending_components.map((item) => item.message)}
+          />
+        </div>
+      ) : (
+        <p>Getting the estimate…</p>
+      )}
+      {preview.error ? <ApiErrorNotice error={preview.error} /> : null}
+      <Button
+        className="next-step"
+        type="button"
+        onClick={() => navigate('/book/contact')}
+        disabled={!preview.data}
+      >
+        Book
       </Button>
     </div>
   );
@@ -327,7 +381,7 @@ function ContactStep() {
   const navigate = useNavigate();
   return (
     <div>
-      <p className="step-label">Step 5</p>
+      <p className="step-label">Book</p>
       <h1>Your information</h1>
       <Field
         label="Full legal name"
@@ -452,8 +506,8 @@ function ReviewStep() {
   const agreement = preview.data?.agreement;
   return (
     <div>
-      <p className="step-label">Step 6</p>
-      <h1>Review your estimate</h1>
+      <p className="step-label">Book</p>
+      <h1>Accept and send</h1>
       <p>Estimate (preliminary) until the appointment and scope are reviewed.</p>
       {preview.data ? (
         <QuoteLineItems

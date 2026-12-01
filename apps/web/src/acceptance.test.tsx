@@ -52,7 +52,9 @@ describe('section 23 client flows', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.type(screen.getByLabelText('Document description'), 'Deed');
     expect(await screen.findByText(/Estimate \(preliminary\)/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('button', { name: 'See your estimate' }));
+    expect(await screen.findByRole('heading', { name: 'Price estimate' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Book' }));
     await user.type(screen.getByLabelText('Full legal name'), 'Ada Lovelace');
     await user.type(screen.getByLabelText('Mobile phone'), '8145550100');
     await user.type(screen.getByLabelText('Email'), 'ada@example.com');
