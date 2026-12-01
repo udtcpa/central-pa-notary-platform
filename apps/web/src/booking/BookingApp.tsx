@@ -34,7 +34,7 @@ import { Button, Card, Field, Select } from '@central-pa-notary/ui';
 import { AddressSearch } from '../maps/AddressSearch';
 import { mapboxTokenFromConfig } from '../maps/provider';
 import { ApiErrorNotice } from '../shared/errors';
-import { NOTARIAL_ACTS, toggleAct } from './choices';
+import { actsReady, NOTARIAL_ACTS, signerNumbers, toggleAct, toggleSigner } from './choices';
 import { DocumentSearch } from './DocumentSearch';
 import {
   buildPreviewBody,
@@ -298,31 +298,74 @@ function DetailsStep() {
         type="number"
         min={1}
         value={draft.signers}
-        onChange={(event) => update({ signers: Number(event.target.value) })}
+        onChange={(event) => {
+          const signers = Number(event.target.value);
+          const act_signers = { ...draft.act_signers };
+          for (const act of NOTARIAL_ACTS) {
+            act_signers[act.id] = (act_signers[act.id] ?? []).filter(
+              (signer) => signer >= 1 && signer <= Math.floor(signers),
+            );
+          }
+          update({ signers, act_signers });
+        }}
       />
       <h2>Notarial acts</h2>
       <div className="choice-list" role="group" aria-label="Notarial acts">
-        {NOTARIAL_ACTS.map((act) => (
-          <Button
-            className="choice"
-            key={act.id}
-            type="button"
-            variant="secondary"
-            aria-pressed={draft.acts.includes(act.id)}
-            onClick={() => update(toggleAct(draft, act.id))}
-          >
-            {act.label}
-          </Button>
-        ))}
-        <Button
-          className="choice"
-          type="button"
-          variant="secondary"
-          aria-pressed={draft.act_unsure}
-          onClick={() => update(toggleAct(draft, 'not_sure'))}
-        >
-          Not sure
-        </Button>
+        {NOTARIAL_ACTS.map((act) => {
+          const selected = draft.acts.includes(act.id);
+          const chosen = draft.act_signers[act.id] ?? [];
+          return (
+            <div className="act-row" key={act.id}>
+              <Button
+                className="choice"
+                type="button"
+                variant="secondary"
+                aria-pressed={selected}
+                onClick={() => update(toggleAct(draft, act.id))}
+              >
+                {act.label}
+              </Button>
+              <Field
+                label="Quantity"
+                aria-label={`${act.label} quantity`}
+                type="number"
+                min={1}
+                disabled={!selected}
+                value={draft.act_quantities[act.id]}
+                onChange={(event) =>
+                  update({
+                    act_quantities: {
+                      ...draft.act_quantities,
+                      [act.id]: Number(event.target.value),
+                    },
+                  })
+                }
+              />
+              {selected ? (
+                <div className="signer-list" role="group" aria-label={`${act.label} signers`}>
+                  {signerNumbers(draft.signers).map((signer) => (
+                    <Button
+                      key={signer}
+                      type="button"
+                      variant="secondary"
+                      aria-pressed={chosen.includes(signer)}
+                      onClick={() =>
+                        update({
+                          act_signers: {
+                            ...draft.act_signers,
+                            [act.id]: toggleSigner(chosen, signer),
+                          },
+                        })
+                      }
+                    >
+                      Signer {signer}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
       {preview.data ? (
         <QuoteLineItems
@@ -338,11 +381,7 @@ function DetailsStep() {
         className="next-step"
         type="button"
         onClick={() => navigate('/book/estimate')}
-        disabled={
-          !documentDescription(draft).trim() ||
-          (!draft.act_unsure && draft.acts.length === 0) ||
-          !preview.data
-        }
+        disabled={!documentDescription(draft).trim() || !actsReady(draft) || !preview.data}
       >
         See your estimate
       </Button>

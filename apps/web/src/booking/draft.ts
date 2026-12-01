@@ -1,5 +1,15 @@
 import type { Schemas } from '@central-pa-notary/api-client/public';
-import { actEntries, type ActId } from './choices';
+import {
+  actEntries,
+  actQuantity,
+  applicableSigners,
+  emptyActQuantities,
+  emptyActSigners,
+  isActId,
+  type ActId,
+  type ActQuantities,
+  type ActSigners,
+} from './choices';
 
 export function documentDescription(draft: { document_description: string }) {
   return draft.document_description.trim();
@@ -18,7 +28,8 @@ export interface Draft {
   signers: number;
   signers_unsure: boolean;
   acts: ActId[];
-  act_unsure: boolean;
+  act_quantities: ActQuantities;
+  act_signers: ActSigners;
   full_legal_name: string;
   mobile_phone: string;
   email: string;
@@ -38,7 +49,8 @@ export const emptyDraft = (): Draft => ({
   signers: 1,
   signers_unsure: false,
   acts: [],
-  act_unsure: false,
+  act_quantities: emptyActQuantities(),
+  act_signers: emptyActSigners(),
   full_legal_name: '',
   mobile_phone: '',
   email: '',
@@ -55,12 +67,23 @@ export function loadDraft(): Draft {
   try {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return emptyDraft();
-    const parsed = JSON.parse(raw) as Partial<Draft> & { act?: string };
-    const draft = { ...emptyDraft(), ...parsed };
+    const parsed = JSON.parse(raw) as Partial<Draft> & { act?: string; act_unsure?: boolean };
+    const draft = {
+      ...emptyDraft(),
+      ...parsed,
+      act_quantities: emptyActQuantities(),
+      act_signers: emptyActSigners(),
+    };
     if (typeof draft.document_description !== 'string') draft.document_description = '';
-    if (!Array.isArray(parsed.acts)) {
-      draft.acts = parsed.act === 'acknowledgment' ? ['acknowledgment'] : [];
-      draft.act_unsure = parsed.act === 'not_sure';
+    const savedActs = Array.isArray(parsed.acts) ? parsed.acts.filter(isActId) : [];
+    draft.acts =
+      savedActs.length > 0 ? savedActs : parsed.act === 'acknowledgment' ? ['acknowledgment'] : [];
+    const savedQuantities: Partial<ActQuantities> = parsed.act_quantities ?? {};
+    const savedSigners: Partial<ActSigners> = parsed.act_signers ?? {};
+    for (const id of Object.keys(draft.act_quantities) as ActId[]) {
+      const quantity = actQuantity(Number(savedQuantities[id]));
+      if (quantity !== null) draft.act_quantities[id] = quantity;
+      draft.act_signers[id] = applicableSigners(savedSigners[id], draft.signers);
     }
     return draft;
   } catch {
@@ -94,6 +117,13 @@ export function buildPreviewBody(draft: Draft, specialLocationId: string) {
               address: draft.address,
               location_subtype: 'residence' as const,
             };
+  const acts = actEntries(
+    draft.acts,
+    draft.act_quantities,
+    draft.act_signers,
+    draft.signers,
+    service === 'ron',
+  );
   return {
     service_type: service,
     location,
@@ -106,16 +136,9 @@ export function buildPreviewBody(draft: Draft, specialLocationId: string) {
       documents_count: documentsCount(draft),
       signers_expected: draft.signers_unsure ? null : draft.signers,
       acts:
-        draft.act_unsure || draft.acts.length === 0
+        acts.length === 0
           ? { kind: 'not_sure' as const, description: documentDescription(draft) }
-          : {
-              kind: 'known' as const,
-              acts: actEntries(
-                draft.acts,
-                draft.signers_unsure ? null : draft.signers,
-                service === 'ron',
-              ),
-            },
+          : { kind: 'known' as const, acts },
     },
   };
 }

@@ -33,10 +33,7 @@ export function AddressSearch({
   }
   return (
     <Suspense fallback={<p>Address search</p>}>
-      <label>
-        <span>{label}</span>
-        <MapboxAddress token={maps.token} value={value} onAddress={onChange} />
-      </label>
+      <MapboxAddress label={label} token={maps.token} value={value} onAddress={onChange} />
     </Suspense>
   );
 }

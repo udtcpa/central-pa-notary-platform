@@ -16,7 +16,7 @@ import {
   waitingQuote,
 } from '@central-pa-notary/api-client/fixtures';
 import { QuoteLineItems } from '@central-pa-notary/domain-ui';
-import { ALTOONA_16602, searchBoxOptions } from './maps/MapboxAddress';
+import { ALTOONA_16602, isPennsylvaniaSuggestion, searchBoxOptions } from './maps/pennsylvania';
 import { mapboxTokenFromConfig, mapsProvider } from './maps/provider';
 import { isWrongHost } from './shared/host';
 
@@ -61,6 +61,7 @@ describe('section 23 client flows', () => {
         name: 'Acknowledgment',
       }),
     );
+    await user.click(screen.getByRole('button', { name: 'Signer 1' }));
     expect(await screen.findByText(/Estimate \(preliminary\)/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'See your estimate' }));
     expect(await screen.findByRole('heading', { name: 'Price estimate' })).toBeInTheDocument();
@@ -96,9 +97,30 @@ describe('section 23 client flows', () => {
     expect(mapsProvider(null)).toEqual({ name: 'stub', token: null });
     expect(mapsProvider('pk.example')).toEqual({ name: 'mapbox', token: 'pk.example' });
     expect(searchBoxOptions().proximity).toEqual(ALTOONA_16602);
+    expect(searchBoxOptions().bbox).toEqual([-80.5199, 39.7198, -74.6895, 42.2698]);
     expect(ALTOONA_16602.lng).toBeLessThan(-78);
     expect(ALTOONA_16602.lat).toBeGreaterThan(40);
     expect(ALTOONA_16602.lat).toBeLessThan(41);
+    expect(
+      isPennsylvaniaSuggestion({
+        context: { region: { region_code: 'PA' }, postcode: { name: '16602' } },
+      }),
+    ).toBe(true);
+    expect(
+      isPennsylvaniaSuggestion({
+        full_address: '1 Main St, Philadelphia, Pennsylvania 19103',
+      }),
+    ).toBe(true);
+    expect(
+      isPennsylvaniaSuggestion({
+        context: { region: { region_code: 'OH' }, postcode: { name: '43215' } },
+      }),
+    ).toBe(false);
+    expect(
+      isPennsylvaniaSuggestion({
+        context: { region: { region_code: 'PA' }, postcode: { name: '10001' } },
+      }),
+    ).toBe(false);
   });
 
   it('searches document names once each and still lists every notarial act', async () => {
@@ -124,18 +146,47 @@ describe('section 23 client flows', () => {
     for (const act of NOTARIAL_ACTS) {
       expect(within(acts).getByRole('button', { name: act.label })).toBeInTheDocument();
     }
-    expect(within(acts).getByRole('button', { name: 'Not sure' })).toBeInTheDocument();
+    expect(within(acts).queryByRole('button', { name: 'Not sure' })).not.toBeInTheDocument();
+    expect(
+      within(acts).queryByRole('button', { name: 'Administering oath or affirmation' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(acts).queryByRole('button', { name: 'Protest of negotiable instrument' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(acts)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(NOTARIAL_ACTS.map((act) => act.label));
+    await user.click(within(acts).getByRole('button', { name: 'Acknowledgment' }));
+    expect(screen.getByRole('button', { name: 'Signer 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Signer 2' })).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText('How many people need to sign?'));
+    await user.type(screen.getByLabelText('How many people need to sign?'), '2');
+    expect(screen.getByRole('button', { name: 'Signer 2' })).toBeInTheDocument();
+    const quantity = screen.getByLabelText('Acknowledgment quantity');
+    await user.clear(quantity);
+    await user.type(quantity, '2');
     await user.type(screen.getByLabelText('Document'), 'Homemade note');
     expect(screen.getByLabelText('Document')).toHaveValue('Homemade note');
-    expect(
-      screen.queryByRole('option', { name: 'Administering oath or affirmation' }),
-    ).not.toBeInTheDocument();
     const body = buildPreviewBody(
       {
         ...emptyDraft(),
         service_type: 'mobile',
         document_description: 'Homemade note',
-        acts: ['oath_affirmation', 'verification_on_oath'],
+        acts: ['acknowledgment', 'verification_on_oath', 'witness_signature', 'certified_copy'],
+        act_quantities: {
+          acknowledgment: 2,
+          verification_on_oath: 3,
+          witness_signature: 4,
+          certified_copy: 5,
+        },
+        act_signers: {
+          acknowledgment: [1],
+          verification_on_oath: [1, 2],
+          witness_signature: [2],
+          certified_copy: [1],
+        },
         signers: 2,
       },
       '',
@@ -144,11 +195,21 @@ describe('section 23 client flows', () => {
     expect(body.quote_input.acts).toEqual({
       kind: 'known',
       acts: [
-        { act_type: 'oath_affirmation', individuals: 2 },
-        { act_type: 'verification_on_oath', individuals: 2 },
+        {
+          act_type: 'acknowledgment',
+          document_ref: 'Signer 1',
+          certificates: [{ individuals: 1 }, { individuals: 1 }],
+        },
+        {
+          act_type: 'verification_on_oath',
+          document_ref: 'Signer 1, Signer 2',
+          individuals: 3,
+        },
+        { act_type: 'witness_signature', document_ref: 'Signer 2', signatures: 4 },
+        { act_type: 'certified_copy', document_ref: 'Signer 1', copies: 5 },
       ],
     });
-    expect(JSON.stringify(body)).not.toMatch(/amount_cents|unit_rate/);
+    expect(JSON.stringify(body)).not.toMatch(/amount_cents|unit_rate|oath_affirmation|protest/);
   });
 
   it('does not offer already being at the location', async () => {

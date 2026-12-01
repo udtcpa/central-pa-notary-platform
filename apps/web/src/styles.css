@@ -82,6 +82,21 @@ a {
   text-align: left;
 }
 
+.act-row {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.signer-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.signer-list .cpn-btn {
+  width: auto;
+}
+
 .cpn-btn.choice[aria-pressed='true'] {
   background: var(--cpn-ink);
   color: white;
