@@ -27,6 +27,7 @@ import {
   DisclaimerBlock,
   QuoteLineItems,
   SignaturePad,
+  TurnstileGate,
   type SignatureValue,
 } from '@central-pa-notary/domain-ui';
 import { Button, Card, Field, Select } from '@central-pa-notary/ui';
@@ -366,7 +367,8 @@ function ReviewStep() {
   const navigate = useNavigate();
   const intent = useRef(crypto.randomUUID().replace(/-/g, ''));
   const [signature, setSignature] = useState<SignatureValue | null>(null);
-  const [token, setToken] = useState('test-turnstile-token');
+  const [token, setToken] = useState('');
+  const [turnstileFailed, setTurnstileFailed] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const body = useMemo(
@@ -383,7 +385,7 @@ function ReviewStep() {
     },
   });
   async function submit() {
-    if (!preview.data || !signature || busy) return;
+    if (!preview.data || !signature || !token || busy) return;
     setBusy(true);
     const submitBody = {
       service_type: draft.service_type ?? 'mobile',
@@ -407,6 +409,19 @@ function ReviewStep() {
     const key = idempotencyKey(intent.current, submitBody);
     const result = await publicApi.submit(submitBody, key);
     if (!result.data) {
+      const code =
+        result.error &&
+        typeof result.error === 'object' &&
+        'error' in result.error &&
+        typeof result.error.error === 'object' &&
+        result.error.error &&
+        'code' in result.error.error
+          ? String(result.error.error.code)
+          : '';
+      if (code === 'turnstile_failed') {
+        setToken('');
+        setTurnstileFailed(true);
+      }
       setError(result.error);
       setBusy(false);
       return;
@@ -447,14 +462,16 @@ function ReviewStep() {
           />
         </>
       ) : null}
-      <input
-        type="hidden"
-        value={token}
-        readOnly
-        onChange={(event) => setToken(event.target.value)}
+      <TurnstileGate
+        siteKey={config.data?.turnstile_site_key ?? ''}
+        failed={turnstileFailed}
+        onToken={(next) => {
+          setToken(next);
+          if (next) setTurnstileFailed(false);
+        }}
       />
       {error ? <ApiErrorNotice error={error} /> : null}
-      <Button type="button" onClick={() => void submit()} disabled={!signature}>
+      <Button type="button" onClick={() => void submit()} disabled={!signature || !token}>
         Submit request
       </Button>
     </div>

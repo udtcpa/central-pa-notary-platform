@@ -36,4 +36,4 @@ Sign in through Cloudflare Access on the admin host. Incoming requests are under
 
 ## Security
 
-No personal data in `localStorage`. The booking draft is in `sessionStorage` and cleared on submit. The portal token is stripped from the URL after the session call. The Mapbox token is a public browser token, not a secret, and it is still kept out of git.
+No personal data in `localStorage`. The booking draft is in `sessionStorage` and cleared on submit. The portal token is stripped from the URL after the session call. The Mapbox token is a public browser token, not a secret, and it is still kept out of git. The Turnstile widget uses `turnstile_site_key` from `GET /api/public/config`. That key is not hardcoded and is not written into the bundle.

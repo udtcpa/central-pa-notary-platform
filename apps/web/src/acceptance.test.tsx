@@ -29,6 +29,20 @@ function renderBooking(path = '/') {
 
 describe('section 23 client flows', () => {
   it('completes a simple mobile request without confirmation language', async () => {
+    const siteKeys: string[] = [];
+    window.turnstile = {
+      render(_element, options) {
+        siteKeys.push(options.sitekey);
+        options.callback('widget-token');
+        return 'widget-1';
+      },
+      reset() {
+        return undefined;
+      },
+      remove() {
+        return undefined;
+      },
+    };
     const user = userEvent.setup();
     renderBooking('/');
     const mobile = await screen.findByRole('button', { name: /Mobile Notary/ });
@@ -47,6 +61,7 @@ describe('section 23 client flows', () => {
     await user.type(screen.getByLabelText('Full legal name'), 'Ada Lovelace');
     await user.click(screen.getByRole('button', { name: 'Submit request' }));
     expect(await screen.findByRole('heading', { name: 'Request received' })).toBeInTheDocument();
+    expect(siteKeys).toEqual(['1x00000000000000000000AA']);
     expect(screen.getByText('This is not a confirmed appointment.')).toBeInTheDocument();
     expect(screen.getByText(/CPN-1001/)).toBeInTheDocument();
     expect(screen.getByText(/Save this link/)).toBeInTheDocument();
