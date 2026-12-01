@@ -1,4 +1,4 @@
-import { Link, Route, Routes, useParams } from 'react-router-dom';
+import { Link, NavLink, Route, Routes, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { adminApi } from '@central-pa-notary/api-client/admin';
 import { idempotencyKey } from '@central-pa-notary/api-client/idempotency';
@@ -46,41 +46,49 @@ export function AdminApp() {
   return (
     <div className="admin">
       <nav className="sidebar" aria-label="Admin">
+        <p className="brand">Central PA Notary</p>
         {NAV.map(([to, label]) => (
-          <Link key={to} to={to}>
+          <NavLink key={to} to={to} end={to === '/'}>
             {label}
-          </Link>
+          </NavLink>
         ))}
       </nav>
-      <main>
-        {me.data?.local ? (
-          <p>
-            Local dev: Cloudflare Access is not enforced on this host. Production admin is only on
-            app.centralpanotary.com.
-          </p>
-        ) : null}
-        <Routes>
-          <Route path="/" element={<Overview readOnly={readOnly} />} />
-          <Route path="/requests" element={<Requests />} />
-          <Route path="/requests/:requestId" element={<RequestDetail readOnly={readOnly} />} />
-          <Route path="/calendar" element={<Calendar />} />
-          <Route path="/quotes" element={<Quotes readOnly={readOnly} />} />
-          <Route path="/invoices" element={<h1>Invoices</h1>} />
-          <Route path="/payments" element={<Payments readOnly={readOnly} />} />
-          <Route path="/receipts" element={<h1>Receipts</h1>} />
-          <Route path="/pricing" element={<Pricing readOnly={readOnly} />} />
-          <Route path="/settings/*" element={<Settings readOnly={readOnly} />} />
-          <Route path="/customers" element={<h1>Coming in a later phase</h1>} />
-          <Route path="/messages" element={<h1>Coming in a later phase</h1>} />
-          <Route path="/reports" element={<h1>Coming in a later phase</h1>} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </main>
+      <div>
+        <header className="admin-top">
+          <p className="brand">Central PA Notary</p>
+        </header>
+        <main className="admin-main">
+          {me.data?.local ? (
+            <p className="notice">
+              Local dev: Cloudflare Access is not enforced on this host. Production admin is only on
+              app.centralpanotary.com.
+            </p>
+          ) : null}
+          <Routes>
+            <Route path="/" element={<Overview readOnly={readOnly} />} />
+            <Route path="/requests" element={<Requests />} />
+            <Route path="/requests/:requestId" element={<RequestDetail readOnly={readOnly} />} />
+            <Route path="/calendar" element={<Calendar />} />
+            <Route path="/quotes" element={<Quotes readOnly={readOnly} />} />
+            <Route path="/invoices" element={<h1>Invoices</h1>} />
+            <Route path="/payments" element={<Payments readOnly={readOnly} />} />
+            <Route path="/receipts" element={<h1>Receipts</h1>} />
+            <Route path="/pricing" element={<Pricing readOnly={readOnly} />} />
+            <Route path="/settings/*" element={<Settings readOnly={readOnly} />} />
+            <Route path="/customers" element={<h1>Coming in a later phase</h1>} />
+            <Route path="/messages" element={<h1>Coming in a later phase</h1>} />
+            <Route path="/reports" element={<h1>Coming in a later phase</h1>} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </main>
+      </div>
       <nav className="bottom-nav" aria-label="Admin mobile">
-        <Link to="/">Overview</Link>
-        <Link to="/requests">Requests</Link>
-        <Link to="/calendar">Calendar</Link>
-        <Link to="/settings">More</Link>
+        <NavLink to="/" end>
+          Overview
+        </NavLink>
+        <NavLink to="/requests">Requests</NavLink>
+        <NavLink to="/calendar">Calendar</NavLink>
+        <NavLink to="/settings">More</NavLink>
       </nav>
     </div>
   );
@@ -92,7 +100,7 @@ function Overview({ readOnly }: { readOnly: boolean }) {
     queryFn: async () => (await adminApi.availability()).data,
   });
   return (
-    <div>
+    <div className="stack">
       <h1>Overview</h1>
       <p>
         Mode: {String((availability.data as { mode?: string } | undefined)?.mode ?? 'available')}
@@ -140,9 +148,9 @@ function Requests() {
   return (
     <div>
       <h1>Incoming Requests</h1>
-      <ul>
+      <ul className="request-list">
         {items.map((item) => (
-          <li key={item.request_id}>
+          <li className="request-row" key={item.request_id}>
             <Link to={`/requests/${item.request_id}`}>
               {item.request_reference} {item.customer_name}
             </Link>
@@ -261,7 +269,7 @@ function RequestDetail({ readOnly }: { readOnly: boolean }) {
           isProvisional={version.is_provisional}
         />
       ) : null}
-      <section aria-label="Business feasibility">
+      <section className="admin-card" aria-label="Business feasibility">
         <h2>Business feasibility</h2>
         <p>Internal decision aid only</p>
         {panel?.estimated_gross_revenue_cents !== undefined ? (
@@ -297,7 +305,7 @@ function RequestDetail({ readOnly }: { readOnly: boolean }) {
         </p>
       </section>
       {readOnly ? null : (
-        <div>
+        <div className="action-row">
           {detail.allowed_actions?.includes('confirm') ? (
             <Button
               type="button"

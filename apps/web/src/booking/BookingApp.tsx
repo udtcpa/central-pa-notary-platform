@@ -50,12 +50,12 @@ function useDraft() {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="layout">
-      <header>
-        <strong>Central PA Notary LLC</strong>
+      <header className="site-header">
+        <p className="brand">Central PA Notary</p>
         <Link to="/legal">Disclosures</Link>
       </header>
-      <main>{children}</main>
-      <footer>
+      <main className="screen">{children}</main>
+      <footer className="site-footer">
         <DisclaimerBlock variant="non_attorney" />
         <DisclaimerBlock variant="appointment_only" />
         <Link to="/legal">Disclosures and agreement</Link>
@@ -133,41 +133,47 @@ function Home() {
   const services = config.data?.services ?? [];
   return (
     <div>
-      <h1>{HOME.headline}</h1>
-      <p>{HOME.subhead}</p>
-      <p>{HOME.supporting}</p>
+      <h1 className="display">{HOME.headline}</h1>
+      <p className="lede">{HOME.subhead}</p>
+      <p className="supporting">{HOME.supporting}</p>
       <DisclaimerBlock variant="non_attorney" serverText={config.data?.disclosures?.non_attorney} />
       <DisclaimerBlock
         variant="appointment_only"
         serverText={config.data?.disclosures?.appointment_only}
       />
-      {qrStatus === 'unknown' ? <p>{QR.unknown}</p> : null}
-      {qrStatus === 'location_inactive' ? <p>{QR.inactive}</p> : null}
+      {qrStatus === 'unknown' ? <p className="notice">{QR.unknown}</p> : null}
+      {qrStatus === 'location_inactive' ? <p className="notice">{QR.inactive}</p> : null}
+      <h2 className="section-title">Choose a service</h2>
       <div className="service-grid">
-        {services.map((service) => (
-          <Card key={service.code}>
-            <h2>{service.display_name ?? SERVICES[service.code ?? 'mobile']}</h2>
-            {service.code === 'ultimate_detailing' ? (
-              <>
-                <p>{QR.byAppointmentOnly}</p>
-                <DisclaimerBlock variant="ultimate_detailing" />
-              </>
-            ) : null}
-            <Button
-              type="button"
-              onClick={() => {
-                update({ service_type: service.code ?? 'mobile' });
-                navigate(
-                  service.code === 'ultimate_detailing' && params.get('source') === 'qr'
-                    ? '/book/time'
-                    : '/book/time',
-                );
-              }}
+        {services.map((service) => {
+          const name = service.display_name ?? SERVICES[service.code ?? 'mobile'];
+          const featured = service.code === 'mobile' || service.is_primary;
+          return (
+            <Card
+              key={service.code}
+              className={featured ? 'service-card featured' : 'service-card'}
             >
-              {service.display_name}
-            </Button>
-          </Card>
-        ))}
+              {featured ? <p className="service-kicker">Start here</p> : null}
+              <p className="service-name">{name}</p>
+              {service.code === 'ultimate_detailing' ? (
+                <>
+                  <p>{QR.byAppointmentOnly}</p>
+                  <DisclaimerBlock variant="ultimate_detailing" />
+                </>
+              ) : null}
+              <Button
+                className="next-step"
+                type="button"
+                onClick={() => {
+                  update({ service_type: service.code ?? 'mobile' });
+                  navigate('/book/time');
+                }}
+              >
+                {name}
+              </Button>
+            </Card>
+          );
+        })}
       </div>
     </div>
   );
@@ -184,20 +190,26 @@ function TimeStep() {
       : (['asap', 'already_here', 'later_today', 'future'] as const);
   return (
     <div>
+      <p className="step-label">Step 2</p>
       <h1>Select appointment time</h1>
-      <p>{config.data?.disclosures?.requested_time_notice ?? REQUESTED_TIME_NOTICE}</p>
-      {options.map((option) => (
-        <Button
-          key={option}
-          type="button"
-          onClick={() => {
-            update({ timing_type: option });
-            navigate(draft.service_type === 'ron' ? '/book/details' : '/book/location');
-          }}
-        >
-          {TIME_OPTIONS[option]}
-        </Button>
-      ))}
+      <p className="notice">
+        {config.data?.disclosures?.requested_time_notice ?? REQUESTED_TIME_NOTICE}
+      </p>
+      <div className="choice-list">
+        {options.map((option) => (
+          <Button
+            className="choice"
+            key={option}
+            type="button"
+            onClick={() => {
+              update({ timing_type: option });
+              navigate(draft.service_type === 'ron' ? '/book/details' : '/book/location');
+            }}
+          >
+            {TIME_OPTIONS[option]}
+          </Button>
+        ))}
+      </div>
       {draft.timing_type === 'future' || draft.timing_type === 'later_today' ? (
         <Field
           label="Requested date and time"
@@ -220,6 +232,7 @@ function LocationStep() {
   const address = locked ? (special?.address ?? draft.address) : draft.address;
   return (
     <div>
+      <p className="step-label">Step 3</p>
       <h1>Location</h1>
       {draft.service_type === 'public_meetup' ? (
         <p>The administrator approves the final public location.</p>
@@ -234,7 +247,7 @@ function LocationStep() {
         onChange={(value) => update({ address: value, special_location_id: special?.id ?? '' })}
       />
       <p>No map is shown. This is the address you entered.</p>
-      <Button type="button" onClick={() => navigate('/book/details')}>
+      <Button className="next-step" type="button" onClick={() => navigate('/book/details')}>
         Continue
       </Button>
     </div>
@@ -265,6 +278,7 @@ function DetailsStep() {
   if (!draft.service_type || !draft.timing_type) return <Navigate to="/" replace />;
   return (
     <div>
+      <p className="step-label">Step 4</p>
       <h1>Appointment details</h1>
       <Field
         label="Document description"
@@ -297,6 +311,7 @@ function DetailsStep() {
       ) : null}
       {preview.error ? <ApiErrorNotice error={preview.error} /> : null}
       <Button
+        className="next-step"
         type="button"
         onClick={() => navigate('/book/contact')}
         disabled={!draft.document_description.trim()}
@@ -312,6 +327,7 @@ function ContactStep() {
   const navigate = useNavigate();
   return (
     <div>
+      <p className="step-label">Step 5</p>
       <h1>Your information</h1>
       <Field
         label="Full legal name"
@@ -354,7 +370,7 @@ function ContactStep() {
         />
         You may send me occasional updates. This is optional.
       </label>
-      <Button type="button" onClick={() => navigate('/book/review')}>
+      <Button className="next-step" type="button" onClick={() => navigate('/book/review')}>
         Continue
       </Button>
     </div>
@@ -436,6 +452,7 @@ function ReviewStep() {
   const agreement = preview.data?.agreement;
   return (
     <div>
+      <p className="step-label">Step 6</p>
       <h1>Review your estimate</h1>
       <p>Estimate (preliminary) until the appointment and scope are reviewed.</p>
       {preview.data ? (
@@ -471,7 +488,12 @@ function ReviewStep() {
         }}
       />
       {error ? <ApiErrorNotice error={error} /> : null}
-      <Button type="button" onClick={() => void submit()} disabled={!signature || !token}>
+      <Button
+        className="next-step"
+        type="button"
+        onClick={() => void submit()}
+        disabled={!signature || !token}
+      >
         Submit request
       </Button>
     </div>

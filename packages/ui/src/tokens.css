@@ -1,13 +1,14 @@
 :root {
-  --cpn-ink: #142033;
-  --cpn-muted: #3d4a5c;
-  --cpn-paper: #f6f3ee;
+  --cpn-ink: #102033;
+  --cpn-muted: #4b596c;
+  --cpn-paper: #f4f7f8;
   --cpn-card: #ffffff;
-  --cpn-line: #d5d0c8;
-  --cpn-accent: #0c5c5c;
+  --cpn-line: #d7e0e6;
+  --cpn-accent: #0b6e6a;
   --cpn-accent-ink: #ffffff;
+  --cpn-accent-soft: #e7f5f3;
   --cpn-danger: #8c1d1d;
-  --cpn-warn: #f4ead2;
+  --cpn-warn: #fff4df;
   --cpn-focus: #0b57d0;
   --cpn-space-1: 0.25rem;
   --cpn-space-2: 0.5rem;
@@ -15,8 +16,8 @@
   --cpn-space-4: 1rem;
   --cpn-space-5: 1.5rem;
   --cpn-space-6: 2rem;
-  --cpn-font: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  --cpn-serif: Georgia, 'Iowan Old Style', Palatino, serif;
+  --cpn-font: 'Avenir Next', 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --cpn-serif: 'Iowan Old Style', Georgia, Palatino, serif;
   color: var(--cpn-ink);
   background: var(--cpn-paper);
   font-family: var(--cpn-font);
@@ -47,13 +48,14 @@ textarea {
 }
 
 .cpn-btn {
-  min-height: 44px;
+  min-height: 48px;
   min-width: 44px;
-  padding: 0.55rem 1rem;
-  border-radius: 8px;
+  padding: 0.7rem 1.1rem;
+  border-radius: 14px;
   border: 1px solid var(--cpn-accent);
   background: var(--cpn-accent);
   color: var(--cpn-accent-ink);
+  font-weight: 650;
   cursor: pointer;
 }
 
@@ -71,8 +73,9 @@ textarea {
 .cpn-card {
   background: var(--cpn-card);
   border: 1px solid var(--cpn-line);
-  border-radius: 12px;
+  border-radius: 16px;
   padding: var(--cpn-space-4);
+  box-shadow: 0 8px 24px rgba(16, 32, 51, 0.04);
 }
 
 .cpn-field {
@@ -84,10 +87,10 @@ textarea {
 .cpn-field input,
 .cpn-field select,
 .cpn-field textarea {
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
+  min-height: 48px;
+  padding: 0.7rem 0.85rem;
   border: 1px solid var(--cpn-line);
-  border-radius: 8px;
+  border-radius: 12px;
   background: white;
 }
 
