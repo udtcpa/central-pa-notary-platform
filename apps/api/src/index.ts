@@ -52,11 +52,17 @@ app.get('/api/admin/me', (c) => {
 mountPublic(app as never);
 mountAdmin(app as never);
 
-/** Booking HTML is only for the public host. Admin HTML is only for the Access-protected host. */
-export function htmlEntry(host: string): '/book/index.html' | '/admin/index.html' | null {
+/**
+ * Booking HTML is only for the public host. Admin HTML is only for the Access-protected host.
+ * These are the canonical asset paths, not the index.html files. With
+ * html_handling = drop-trailing-slash, /book/index.html 307s to /book and
+ * /admin/index.html 307s to /admin. Returning that redirect makes the browser
+ * request the folder path, which this Worker would rewrite to index.html again.
+ */
+export function htmlEntry(host: string): '/book' | '/admin' | null {
   const name = host.split(':')[0];
-  if (name === 'book.centralpanotary.com') return '/book/index.html';
-  if (name === 'app.centralpanotary.com') return '/admin/index.html';
+  if (name === 'book.centralpanotary.com') return '/book';
+  if (name === 'app.centralpanotary.com') return '/admin';
   return null;
 }
 

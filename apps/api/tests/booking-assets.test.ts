@@ -25,7 +25,7 @@ const env = {
 const html = await app.request('http://book.centralpanotary.com/r/abc', {}, env);
 assert.equal(html.status, 200);
 assert.equal(html.headers.get('content-type'), 'text/html');
-assert.equal(await html.text(), '/book/index.html');
+assert.equal(await html.text(), '/book');
 
 const script = await app.request(
   'http://book.centralpanotary.com/assets/booking-COKCfjWK.js',
@@ -46,7 +46,7 @@ assert.equal(adminScript.headers.get('content-type'), 'text/javascript');
 assert.equal(await adminScript.text(), '/assets/admin-kBAYYXz8.js');
 
 const adminPage = await app.request('http://app.centralpanotary.com/requests', {}, env);
-assert.equal(await adminPage.text(), '/admin/index.html');
+assert.equal(await adminPage.text(), '/admin');
 
 const workersDev = await app.request(
   'http://cpn-api.mrnotarysigning.workers.dev/assets/booking-COKCfjWK.js',
@@ -54,11 +54,21 @@ const workersDev = await app.request(
   env,
 );
 assert.equal(workersDev.status, 404);
+const bookIndex = await app.request('http://book.centralpanotary.com/book/index.html', {}, env);
+assert.equal(bookIndex.status, 200);
+assert.equal(await bookIndex.text(), '/book');
+
+const adminIndex = await app.request('http://app.centralpanotary.com/admin/index.html', {}, env);
+assert.equal(adminIndex.status, 200);
+assert.equal(await adminIndex.text(), '/admin');
+
 assert.deepEqual(fetched, [
-  '/book/index.html',
+  '/book',
   '/assets/booking-COKCfjWK.js',
   '/assets/admin-kBAYYXz8.js',
-  '/admin/index.html',
+  '/admin',
+  '/book',
+  '/admin',
 ]);
 
 console.log('booking asset routing passed');

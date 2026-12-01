@@ -27,6 +27,9 @@ EMAIL_ENABLED = "false"
 directory = "../web/assets"
 binding = "ASSETS"
 run_worker_first = true
+# drop-trailing-slash serves /book/index.html at /book and /admin/index.html at /admin.
+# The Worker must fetch those canonical paths. Fetching the index.html files
+# returns 307s that loop with the SPA rewrite.
 html_handling = "drop-trailing-slash"
 not_found_handling = "none"
 
