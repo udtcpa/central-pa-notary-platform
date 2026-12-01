@@ -6,9 +6,14 @@ Scheduling, dispatch, and client management. This repository is the monorepo ske
 
 ```
 apps/api/        Cloudflare Workers API (Hono + D1). Owns migrations, seeds, OpenAPI, and smoke tests.
-apps/web/        Public booking site and admin UI (one app; not split into booking/admin).
+apps/web/        Booking site, customer portal, and admin UI. Two builds: dist/booking and dist/admin.
 apps/android/    Android companion (placeholder).
+packages/api-client/     Generated OpenAPI client, fixtures, and MSW handlers.
+packages/ui/             Shared interface primitives.
+packages/domain-ui/      Quotes, disclosures, signatures, and payment-method display.
+packages/copy/           Customer wording and the confirmation lint.
 packages/quote-engine/   Quote-engine contract only. The quote engineer implements it.
+packages/print/          US Letter pdf-lib layouts for quotes, invoices, receipts, and QR signs.
 docs/spec-v1.2.md
 docs/quote-engine/RULES_SPEC.md
 docs/backend/    SCHEMA.md, API_CONTRACT.md, OPEN_QUESTIONS.md

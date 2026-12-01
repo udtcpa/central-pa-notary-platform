@@ -1,0 +1,2 @@
+import { mkdirSync } from 'node:fs';
+mkdirSync(new URL('./apps/web/test-env', import.meta.url), { recursive: true });

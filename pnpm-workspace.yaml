@@ -3,3 +3,7 @@ packages:
   - apps/web
   - packages/quote-engine
   - packages/print
+  - packages/api-client
+  - packages/ui
+  - packages/domain-ui
+  - packages/copy

@@ -30,6 +30,15 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Build web
+        run: pnpm build:web
+
+      - name: Booking bundle excludes admin and secrets
+        run: node scripts/check-web-bundles.mjs
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
