@@ -28,13 +28,13 @@ assert.equal(html.headers.get('content-type'), 'text/html');
 assert.equal(await html.text(), '/book');
 
 const script = await app.request(
-  'http://book.centralpanotary.com/assets/booking-BR5j1g0o.js',
+  'http://book.centralpanotary.com/assets/booking-Cm17eeVz.js',
   {},
   env,
 );
 assert.equal(script.status, 200);
 assert.equal(script.headers.get('content-type'), 'text/javascript');
-assert.equal(await script.text(), '/assets/booking-BR5j1g0o.js');
+assert.equal(await script.text(), '/assets/booking-Cm17eeVz.js');
 
 const adminScript = await app.request(
   'http://app.centralpanotary.com/assets/admin-CetLlhdZ.js',
@@ -49,7 +49,7 @@ const adminPage = await app.request('http://app.centralpanotary.com/requests', {
 assert.equal(await adminPage.text(), '/admin');
 
 const workersDev = await app.request(
-  'http://cpn-api.mrnotarysigning.workers.dev/assets/booking-BR5j1g0o.js',
+  'http://cpn-api.mrnotarysigning.workers.dev/assets/booking-Cm17eeVz.js',
   {},
   env,
 );
@@ -64,7 +64,7 @@ assert.equal(await adminIndex.text(), '/admin');
 
 assert.deepEqual(fetched, [
   '/book',
-  '/assets/booking-BR5j1g0o.js',
+  '/assets/booking-Cm17eeVz.js',
   '/assets/admin-CetLlhdZ.js',
   '/admin',
   '/book',
