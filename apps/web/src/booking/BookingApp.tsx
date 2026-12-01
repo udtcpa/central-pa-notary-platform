@@ -34,14 +34,16 @@ import { Button, Card, Field, Select } from '@central-pa-notary/ui';
 import { AddressSearch } from '../maps/AddressSearch';
 import { mapboxTokenFromConfig } from '../maps/provider';
 import { ApiErrorNotice } from '../shared/errors';
+import { NOTARIAL_ACTS, toggleAct } from './choices';
+import { DocumentSearch } from './DocumentSearch';
 import {
-  DOCUMENT_CHOICES,
+  buildPreviewBody,
+  clearDraft,
   documentDescription,
-  NOTARIAL_ACTS,
-  toggleAct,
-  toggleDocument,
-} from './choices';
-import { buildPreviewBody, clearDraft, loadDraft, saveDraft, type Draft } from './draft';
+  loadDraft,
+  saveDraft,
+  type Draft,
+} from './draft';
 import { PortalRoutes } from '../portal/PortalRoutes';
 
 const DraftContext = createContext<{
@@ -287,34 +289,10 @@ function DetailsStep() {
     <div>
       <p className="step-label">Step 4</p>
       <h1>Appointment details</h1>
-      <h2>Documents</h2>
-      <div className="choice-list" role="group" aria-label="Documents">
-        {DOCUMENT_CHOICES.map((choice) => (
-          <Button
-            className="choice"
-            key={choice.id}
-            type="button"
-            variant="secondary"
-            aria-pressed={draft.documents.includes(choice.id)}
-            onClick={() => update(toggleDocument(draft, choice.id))}
-          >
-            {choice.label}
-          </Button>
-        ))}
-      </div>
-      {draft.documents.includes('custom') ? (
-        <Field
-          label="Describe the document"
-          value={draft.custom_document}
-          onChange={(event) => {
-            const custom_document = event.target.value;
-            update({
-              custom_document,
-              document_description: documentDescription({ ...draft, custom_document }),
-            });
-          }}
-        />
-      ) : null}
+      <DocumentSearch
+        value={draft.document_description}
+        onChange={(document_description) => update({ document_description })}
+      />
       <Field
         label="How many people need to sign?"
         type="number"

@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { BookingApp } from './booking/BookingApp';
 import { buildPreviewBody, emptyDraft } from './booking/draft';
+import { DOCUMENT_NAMES } from './documents/names';
+import { NOTARIAL_ACTS } from './booking/choices';
 import { AdminApp } from './admin/AdminApp';
 import {
   meetupOver991,
@@ -52,8 +54,13 @@ describe('section 23 client flows', () => {
     await user.click(await screen.findByRole('button', { name: /ASAP/ }));
     await user.type(screen.getByLabelText('Address'), '100 Main St, Altoona, PA');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
-    const documents = screen.getByRole('group', { name: 'Documents' });
-    await user.click(within(documents).getByRole('button', { name: 'Acknowledgment' }));
+    await user.type(screen.getByLabelText('Document'), 'Quitclaim');
+    await user.click(await screen.findByRole('option', { name: 'Quitclaim Deed' }));
+    await user.click(
+      within(screen.getByRole('group', { name: 'Notarial acts' })).getByRole('button', {
+        name: 'Acknowledgment',
+      }),
+    );
     expect(await screen.findByText(/Estimate \(preliminary\)/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'See your estimate' }));
     expect(await screen.findByRole('heading', { name: 'Price estimate' })).toBeInTheDocument();
@@ -94,55 +101,46 @@ describe('section 23 client flows', () => {
     expect(ALTOONA_16602.lat).toBeLessThan(41);
   });
 
-  it('lists spec documents and every notarial act, and sends those acts without a client price', async () => {
+  it('searches document names once each and still lists every notarial act', async () => {
+    expect(new Set(DOCUMENT_NAMES).size).toBe(DOCUMENT_NAMES.length);
+    expect(DOCUMENT_NAMES).toContain('Quitclaim Deed');
+    expect(DOCUMENT_NAMES).toContain('General Durable Power of Attorney');
+    expect(DOCUMENT_NAMES).not.toContain('Powers of Attorney and Authorizations');
+    for (const act of NOTARIAL_ACTS) {
+      expect(DOCUMENT_NAMES).not.toContain(act.label);
+    }
     const user = userEvent.setup();
     renderBooking('/');
     await user.click(await screen.findByRole('button', { name: /Mobile Notary/ }));
     await user.click(await screen.findByRole('button', { name: /ASAP/ }));
     await user.type(screen.getByLabelText('Address'), '100 Main St, Altoona, PA');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
-    const documents = screen.getByRole('group', { name: 'Documents' });
+    expect(
+      screen.getByText(
+        'Whether a document needs notarization depends on the receiving party and the law.',
+      ),
+    ).toBeInTheDocument();
     const acts = screen.getByRole('group', { name: 'Notarial acts' });
-    for (const name of [
-      'Acknowledgment',
-      'Oath or affirmation',
-      'Verification on oath or affirmation',
-      'Witnessing or attesting signature',
-      'Certified copy or deposition',
-      'Protest of negotiable instrument',
-      'Title notarization',
-      'Something else',
-    ]) {
-      expect(within(documents).getByRole('button', { name })).toBeInTheDocument();
+    for (const act of NOTARIAL_ACTS) {
+      expect(within(acts).getByRole('button', { name: act.label })).toBeInTheDocument();
     }
-    for (const name of [
-      'Acknowledgment',
-      'Administering oath or affirmation',
-      'Verification on oath or affirmation',
-      'Witnessing or attesting signature',
-      'Certifying or attesting copy or deposition',
-      'Protest of negotiable instrument',
-      'Not sure',
-    ]) {
-      expect(within(acts).getByRole('button', { name })).toBeInTheDocument();
-    }
-    await user.click(within(documents).getByRole('button', { name: 'Something else' }));
-    await user.type(screen.getByLabelText('Describe the document'), 'School permission form');
-    await user.click(
-      within(acts).getByRole('button', { name: 'Administering oath or affirmation' }),
-    );
+    expect(within(acts).getByRole('button', { name: 'Not sure' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Document'), 'Homemade note');
+    expect(screen.getByLabelText('Document')).toHaveValue('Homemade note');
+    expect(
+      screen.queryByRole('option', { name: 'Administering oath or affirmation' }),
+    ).not.toBeInTheDocument();
     const body = buildPreviewBody(
       {
         ...emptyDraft(),
         service_type: 'mobile',
-        documents: ['title_notarization', 'custom', 'oath_affirmation'],
-        custom_document: 'School permission form',
+        document_description: 'Homemade note',
         acts: ['oath_affirmation', 'verification_on_oath'],
         signers: 2,
       },
       '',
     );
-    expect(body.quote_input.documents_count).toBe(3);
+    expect(body.quote_input.documents_count).toBe(1);
     expect(body.quote_input.acts).toEqual({
       kind: 'known',
       acts: [

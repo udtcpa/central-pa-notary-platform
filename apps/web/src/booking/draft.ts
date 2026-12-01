@@ -1,19 +1,19 @@
 import type { Schemas } from '@central-pa-notary/api-client/public';
-import {
-  actEntries,
-  documentDescription,
-  documentsCount,
-  type ActId,
-  type DocumentId,
-} from './choices';
+import { actEntries, type ActId } from './choices';
+
+export function documentDescription(draft: { document_description: string }) {
+  return draft.document_description.trim();
+}
+
+export function documentsCount(draft: { document_description: string }): number | null {
+  return documentDescription(draft) ? 1 : null;
+}
 
 export interface Draft {
   service_type: Schemas['ServiceType'] | null;
   timing_type: Schemas['TimingType'] | null;
   requested_start_at: string;
   address: string;
-  documents: DocumentId[];
-  custom_document: string;
   document_description: string;
   signers: number;
   signers_unsure: boolean;
@@ -34,8 +34,6 @@ export const emptyDraft = (): Draft => ({
   timing_type: null,
   requested_start_at: '',
   address: '',
-  documents: [],
-  custom_document: '',
   document_description: '',
   signers: 1,
   signers_unsure: false,
@@ -59,16 +57,11 @@ export function loadDraft(): Draft {
     if (!raw) return emptyDraft();
     const parsed = JSON.parse(raw) as Partial<Draft> & { act?: string };
     const draft = { ...emptyDraft(), ...parsed };
-    if (!Array.isArray(parsed.documents)) {
-      const previous = parsed.document_description?.trim() ?? '';
-      draft.documents = previous ? ['custom'] : [];
-      draft.custom_document = previous;
-    }
+    if (typeof draft.document_description !== 'string') draft.document_description = '';
     if (!Array.isArray(parsed.acts)) {
       draft.acts = parsed.act === 'acknowledgment' ? ['acknowledgment'] : [];
       draft.act_unsure = parsed.act === 'not_sure';
     }
-    draft.document_description = documentDescription(draft);
     return draft;
   } catch {
     return emptyDraft();
