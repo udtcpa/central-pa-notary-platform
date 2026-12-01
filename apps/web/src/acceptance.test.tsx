@@ -13,6 +13,7 @@ import {
   waitingQuote,
 } from '@central-pa-notary/api-client/fixtures';
 import { QuoteLineItems } from '@central-pa-notary/domain-ui';
+import { ALTOONA_16602, searchBoxOptions } from './maps/MapboxAddress';
 import { mapboxTokenFromConfig, mapsProvider } from './maps/provider';
 import { isWrongHost } from './shared/host';
 
@@ -85,6 +86,10 @@ describe('section 23 client flows', () => {
     expect(mapboxTokenFromConfig({ mapbox_public_token: ' pk.example ' })).toBe('pk.example');
     expect(mapsProvider(null)).toEqual({ name: 'stub', token: null });
     expect(mapsProvider('pk.example')).toEqual({ name: 'mapbox', token: 'pk.example' });
+    expect(searchBoxOptions().proximity).toEqual(ALTOONA_16602);
+    expect(ALTOONA_16602.lng).toBeLessThan(-78);
+    expect(ALTOONA_16602.lat).toBeGreaterThan(40);
+    expect(ALTOONA_16602.lat).toBeLessThan(41);
   });
 
   it('does not offer already being at the location', async () => {
