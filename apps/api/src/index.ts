@@ -60,12 +60,11 @@ export function htmlEntry(host: string): '/book/index.html' | '/admin/index.html
   return null;
 }
 
-/** Hashed booking files stay on /assets/*. Every other booking path is the SPA entry. */
+/** Hashed bundles stay on /assets/*. Every other host path is that host's SPA entry. */
 export function staticPath(host: string, path: string): string | null {
   const entry = htmlEntry(host);
   if (!entry) return null;
-  if (entry === '/book/index.html' && (path === '/assets' || path.startsWith('/assets/')))
-    return path;
+  if (path === '/assets' || path.startsWith('/assets/')) return path;
   return entry;
 }
 

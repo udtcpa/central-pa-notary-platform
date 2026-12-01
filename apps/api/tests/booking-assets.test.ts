@@ -36,12 +36,29 @@ assert.equal(script.status, 200);
 assert.equal(script.headers.get('content-type'), 'text/javascript');
 assert.equal(await script.text(), '/assets/booking-COKCfjWK.js');
 
+const adminScript = await app.request(
+  'http://app.centralpanotary.com/assets/admin-kBAYYXz8.js',
+  {},
+  env,
+);
+assert.equal(adminScript.status, 200);
+assert.equal(adminScript.headers.get('content-type'), 'text/javascript');
+assert.equal(await adminScript.text(), '/assets/admin-kBAYYXz8.js');
+
+const adminPage = await app.request('http://app.centralpanotary.com/requests', {}, env);
+assert.equal(await adminPage.text(), '/admin/index.html');
+
 const workersDev = await app.request(
   'http://cpn-api.mrnotarysigning.workers.dev/assets/booking-COKCfjWK.js',
   {},
   env,
 );
 assert.equal(workersDev.status, 404);
-assert.deepEqual(fetched, ['/book/index.html', '/assets/booking-COKCfjWK.js']);
+assert.deepEqual(fetched, [
+  '/book/index.html',
+  '/assets/booking-COKCfjWK.js',
+  '/assets/admin-kBAYYXz8.js',
+  '/admin/index.html',
+]);
 
 console.log('booking asset routing passed');
