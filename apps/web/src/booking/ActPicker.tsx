@@ -12,7 +12,7 @@ export function ActPicker({
   return (
     <section className="act-panel" aria-labelledby="notarial-acts-heading">
       <h2 id="notarial-acts-heading">Notarial acts</h2>
-      <p className="act-intro">Select an act, then set how many and who it applies to.</p>
+      <p className="act-intro">Select an act, then set the quantity.</p>
       <Field
         label="How many people need to sign?"
         type="number"
@@ -97,27 +97,29 @@ export function ActPicker({
                       +
                     </button>
                   </div>
-                  <div className="signer-list" role="group" aria-label={`${act.label} signers`}>
-                    <span className="signer-caption">Applies to</span>
-                    {signerNumbers(draft.signers).map((signer) => (
-                      <button
-                        key={signer}
-                        className="signer-chip"
-                        type="button"
-                        aria-pressed={chosen.includes(signer)}
-                        onClick={() =>
-                          update({
-                            act_signers: {
-                              ...draft.act_signers,
-                              [act.id]: toggleSigner(chosen, signer),
-                            },
-                          })
-                        }
-                      >
-                        Signer {signer}
-                      </button>
-                    ))}
-                  </div>
+                  {Math.floor(draft.signers) > 1 ? (
+                    <div className="signer-list" role="group" aria-label={`${act.label} signers`}>
+                      <span className="signer-caption">Applies to</span>
+                      {signerNumbers(draft.signers).map((signer) => (
+                        <button
+                          key={signer}
+                          className="signer-chip"
+                          type="button"
+                          aria-pressed={chosen.includes(signer)}
+                          onClick={() =>
+                            update({
+                              act_signers: {
+                                ...draft.act_signers,
+                                [act.id]: toggleSigner(chosen, signer),
+                              },
+                            })
+                          }
+                        >
+                          Signer {signer}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </article>

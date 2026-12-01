@@ -73,7 +73,11 @@ export function actEntries(
     const quantity = actQuantity(quantities[act.id]);
     if (quantity === null) return [];
     const entry: Schemas['ActEntry'] = { act_type: act.id };
-    const signers = applicableSigners(signersByAct[act.id], signerCount).map(signerLabel);
+    const people = Number.isFinite(signerCount) && signerCount >= 1 ? Math.floor(signerCount) : 0;
+    const signers =
+      people === 1
+        ? [signerLabel(1)]
+        : applicableSigners(signersByAct[act.id], people).map(signerLabel);
     if (signers.length > 0) entry.document_ref = signers.join(', ');
     if (electronic) entry.electronic = true;
     if (act.id === 'acknowledgment') {
@@ -93,9 +97,12 @@ export function actsReady(draft: {
   signers: number;
 }): boolean {
   if (draft.acts.length === 0) return false;
+  const people =
+    Number.isFinite(draft.signers) && draft.signers >= 1 ? Math.floor(draft.signers) : 0;
   return draft.acts.every((id) => {
     if (actQuantity(draft.act_quantities[id]) === null) return false;
-    return applicableSigners(draft.act_signers[id], draft.signers).length > 0;
+    if (people <= 1) return people === 1;
+    return applicableSigners(draft.act_signers[id], people).length > 0;
   });
 }
 

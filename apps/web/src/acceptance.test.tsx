@@ -61,7 +61,7 @@ describe('section 23 client flows', () => {
         name: 'Acknowledgment',
       }),
     );
-    await user.click(screen.getByRole('button', { name: 'Signer 1' }));
+    expect(screen.queryByRole('button', { name: 'Signer 1' })).not.toBeInTheDocument();
     expect(await screen.findByText(/Estimate \(preliminary\)/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'See your estimate' }));
     expect(await screen.findByRole('heading', { name: 'Price estimate' })).toBeInTheDocument();
@@ -159,10 +159,11 @@ describe('section 23 client flows', () => {
         .map((button) => button.textContent),
     ).toEqual(NOTARIAL_ACTS.map((act) => act.label));
     await user.click(within(acts).getByRole('button', { name: 'Acknowledgment' }));
-    expect(screen.getByRole('button', { name: 'Signer 1' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Signer 2' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Applies to')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Signer 1' })).not.toBeInTheDocument();
     await user.clear(screen.getByLabelText('How many people need to sign?'));
     await user.type(screen.getByLabelText('How many people need to sign?'), '2');
+    expect(screen.getByRole('button', { name: 'Signer 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Signer 2' })).toBeInTheDocument();
     const quantity = screen.getByLabelText('Acknowledgment quantity');
     await user.clear(quantity);
@@ -210,6 +211,26 @@ describe('section 23 client flows', () => {
       ],
     });
     expect(JSON.stringify(body)).not.toMatch(/amount_cents|unit_rate|oath_affirmation|protest/);
+    const solo = buildPreviewBody(
+      {
+        ...emptyDraft(),
+        service_type: 'mobile',
+        document_description: 'Homemade note',
+        acts: ['acknowledgment'],
+        signers: 1,
+      },
+      '',
+    );
+    expect(solo.quote_input.acts).toEqual({
+      kind: 'known',
+      acts: [
+        {
+          act_type: 'acknowledgment',
+          document_ref: 'Signer 1',
+          certificates: [{ individuals: 1 }],
+        },
+      ],
+    });
   });
 
   it('does not offer already being at the location', async () => {
