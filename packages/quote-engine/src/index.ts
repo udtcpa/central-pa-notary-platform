@@ -277,92 +277,6 @@ export type EngineError =
 
 export type Result<T> = { ok: true; value: T } | { ok: false; errors: EngineError[] };
 
-export declare function computeQuote(
-  input: QuoteInput,
-  settings: PricingSettingsVersion,
-): Result<QuoteResult>;
-
-export declare function validatePricingSettings(
-  s: PricingSettingsVersion,
-): Result<PricingSettingsVersion>;
-
-export declare function roundTripMilesX100FromMeters(
-  outbound_m: number,
-  return_m: number,
-): MilesX100;
-
-export declare function mileageCents(t: MilesX100, rate_cents_per_mile: Cents): Cents;
-
-export declare function mobileTravelLines(
-  route: RouteInput,
-  s: PricingSettingsVersion,
-): { lines: QuoteLineItem[]; pending: PendingComponent[] };
-
-export declare function meetupTravelLines(
-  route: RouteInput,
-  s: PricingSettingsVersion,
-): { lines: QuoteLineItem[]; pending: PendingComponent[] };
-
-export declare function udCoordinationLine(s: PricingSettingsVersion): QuoteLineItem;
-
-export declare function waitingTimeLine(
-  w: NonNullable<QuoteInput['waiting']>,
-  s: PricingSettingsVersion,
-): QuoteLineItem | null;
-
-export declare function statutoryLines(
-  acts: ActsInput,
-  s: PricingSettingsVersion,
-): { lines: QuoteLineItem[]; pending: PendingComponent[] };
-
-export declare function electronicFeeLines(
-  acts: ActsInput,
-  s: PricingSettingsVersion,
-): { lines: QuoteLineItem[]; pending: PendingComponent[] };
-
-export declare function qualifyingElectronicActCount(act: ActEntry): number | null;
-
-export declare function printingLine(
-  p: NonNullable<QuoteInput['printing']>,
-  s: PricingSettingsVersion,
-): { line: QuoteLineItem | null; pending: PendingComponent[] };
-
-export declare function scanningLine(
-  packages: number,
-  s: PricingSettingsVersion,
-): QuoteLineItem | null;
-
-export declare function shippingLine(sh: NonNullable<QuoteInput['shipping']>): {
-  line: QuoteLineItem;
-  pending: PendingComponent[];
-};
-
-export declare function ronPlatformLine(r: NonNullable<QuoteInput['ron']>): {
-  line: QuoteLineItem | null;
-  pending: PendingComponent[];
-};
-
-export declare function applyAdminEdits(
-  lines: QuoteLineItem[],
-  edits: AdminEdits,
-  s: PricingSettingsVersion,
-): Result<QuoteLineItem[]>;
-
-export declare function enforceStatutoryCaps(
-  lines: QuoteLineItem[],
-  schedule: StatutoryFeeSchedule,
-): EngineError[];
-
-export declare function detectReviewFlags(
-  input: QuoteInput,
-  s: PricingSettingsVersion,
-): ReviewFlag[];
-
-export declare function summarize(lines: QuoteLineItem[]): {
-  subtotals: Subtotals;
-  total_cents: Cents;
-};
-
 export interface VersionSnapshot {
   id: Ulid;
   quote_id: Ulid;
@@ -406,27 +320,28 @@ export interface RevisionPayload {
   supersede_previous_on: 'this_version_accepted' | 'this_version_issued';
 }
 
-export declare function classifyRevision(
-  prev: VersionSnapshot,
-  prevCtx: RevisionContext,
-  next: QuoteResult,
-  nextInput: QuoteInput,
-  nextCtx: RevisionContext,
-): RevisionClass;
-
-export declare function reviseQuote(
-  prev: VersionSnapshot,
-  prevCtx: RevisionContext,
-  newInput: QuoteInput,
-  newCtx: RevisionContext,
-  settings: PricingSettingsVersion,
-  reason: string,
-): Result<RevisionPayload>;
-
-export declare function diffLines(before: QuoteLineItem[], after: QuoteLineItem[]): LineDiff[];
-
-export declare function billableStatutoryLines(
-  performed: ActEntry[],
-  s: PricingSettingsVersion,
-  acceptedVersion: VersionSnapshot,
-): Result<QuoteLineItem[]>;
+export {
+  applyAdminEdits,
+  billableStatutoryLines,
+  classifyRevision,
+  computeQuote,
+  detectReviewFlags,
+  diffLines,
+  electronicFeeLines,
+  enforceStatutoryCaps,
+  meetupTravelLines,
+  mileageCents,
+  mobileTravelLines,
+  printingLine,
+  qualifyingElectronicActCount,
+  reviseQuote,
+  ronPlatformLine,
+  roundTripMilesX100FromMeters,
+  scanningLine,
+  shippingLine,
+  statutoryLines,
+  summarize,
+  udCoordinationLine,
+  validatePricingSettings,
+  waitingTimeLine,
+} from './compute.ts';

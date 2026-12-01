@@ -1,12 +1,19 @@
 import { Hono } from 'hono';
 import { authorizeAdmin, roleAllows, type AdminPrincipal, type EnvAuth } from './admin-auth.ts';
+import { mountAdmin } from './mount-admin.ts';
+import { mountPublic } from './mount-public.ts';
 import { handleQrRequest } from './qr.ts';
 
 export interface Env extends EnvAuth {
   DB: D1Database;
-  /** Off unless the string is exactly "true". Email also requires the DB feature flags. */
+  /** Off unless the string is exactly "true". Email also requires the DB feature flags. Resend is not called. */
   EMAIL_ENABLED: string;
-  ASSETS: Fetcher;
+  /** Mapbox public token. Set with `wrangler secret put MAPBOX_TOKEN`. Never commit it. */
+  MAPBOX_TOKEN?: string;
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_SITE_KEY?: string;
+  PREVIEW_TOKEN_KEY?: string;
+  ASSETS?: Fetcher;
 }
 
 type Vars = { adminUser: AdminPrincipal };
@@ -42,12 +49,29 @@ app.get('/api/admin/me', (c) => {
   return c.json({ user: { id: user.id, email: user.email, role: user.role } });
 });
 
-/** Booking HTML is only for the public host. Admin HTML is only for the Access-protected host. */
-function htmlEntry(host: string): '/book/index.html' | '/admin/index.html' | null {
+mountPublic(app as never);
+mountAdmin(app as never);
+
+/**
+ * Booking HTML is only for the public host. Admin HTML is only for the Access-protected host.
+ * These are the canonical asset paths, not the index.html files. With
+ * html_handling = drop-trailing-slash, /book/index.html 307s to /book and
+ * /admin/index.html 307s to /admin. Returning that redirect makes the browser
+ * request the folder path, which this Worker would rewrite to index.html again.
+ */
+export function htmlEntry(host: string): '/book' | '/admin' | null {
   const name = host.split(':')[0];
-  if (name === 'book.centralpanotary.com') return '/book/index.html';
-  if (name === 'app.centralpanotary.com') return '/admin/index.html';
+  if (name === 'book.centralpanotary.com') return '/book';
+  if (name === 'app.centralpanotary.com') return '/admin';
   return null;
+}
+
+/** Hashed bundles stay on /assets/*. Every other host path is that host's SPA entry. */
+export function staticPath(host: string, path: string): string | null {
+  const entry = htmlEntry(host);
+  if (!entry) return null;
+  if (path === '/assets' || path.startsWith('/assets/')) return path;
+  return entry;
 }
 
 app.all('*', async (c) => {
@@ -55,11 +79,14 @@ app.all('*', async (c) => {
   if (path.startsWith('/api') || path.startsWith('/q/') || path === '/q') {
     return c.json({ error: { code: 'not_found', message: 'Not found' } }, 404);
   }
-  const entry = htmlEntry(c.req.header('host') ?? '');
-  if (!entry) {
+  const host = c.req.header('host') || new URL(c.req.url).host;
+  const assetPath = staticPath(host, path);
+  if (!assetPath) {
     return c.json({ error: { code: 'not_found', message: 'Not found' } }, 404);
   }
-  const url = new URL(entry, c.req.url);
+  if (!c.env.ASSETS) return c.json({ error: { code: 'not_found', message: 'Not found' } }, 404);
+  const url = new URL(c.req.url);
+  url.pathname = assetPath;
   return c.env.ASSETS.fetch(new Request(url.toString(), c.req.raw));
 });
 

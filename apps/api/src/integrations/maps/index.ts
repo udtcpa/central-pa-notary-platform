@@ -1,15 +1,12 @@
 /**
- * Maps integration stub. The integrations lead implements this.
- * The Worker secret is MAPS_SERVER_KEY. Do not commit a key.
+ * Maps provider is Mapbox. The Worker secret is MAPBOX_TOKEN. Do not commit it.
+ * Server calls are Directions, and temporary geocoding only when coordinates
+ * are not already stored. permanent geocoding is not used. No Google.
+ * The same token is the browser Search Box token and is returned from
+ * GET /api/public/config as mapbox_public_token when the secret is set.
  *
- * Google Maps Platform terms: do not cache route distance or duration across
- * requests. Persist the result on the request and the quote version
- * (miles_x100, duration, computed_at, maps request id). place_id may be kept;
- * lat/lng expire within 30 days (place_cache). No distance or duration columns there.
- *
- * Daily caps (maps_usage_daily template): routes 100, places_autocomplete 300,
- * places_details 300. Stop at about 80 routes a day. At a cap, return
- * pending_review so travel can be priced manually.
+ * Do not cache route distance or duration across requests. Persist the result
+ * on the request and the quote version. Daily route cap stops near 80.
  */
 
 export interface RoundTripDestination {

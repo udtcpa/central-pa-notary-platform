@@ -11,6 +11,7 @@ export default tseslint.config(
       'apps/api/migrations/**',
       'apps/api/seeds/**',
       'apps/api/openapi.yaml',
+      'apps/web/assets/assets/**',
     ],
   },
   eslint.configs.recommended,

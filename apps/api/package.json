@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@central-pa-notary/print": "workspace:*",
+    "@central-pa-notary/quote-engine": "workspace:*",
     "hono": "^4.10.7"
   },
   "devDependencies": {

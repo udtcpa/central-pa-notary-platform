@@ -3,8 +3,15 @@ main = "src/index.ts"
 compatibility_date = "2026-11-21"
 compatibility_flags = ["nodejs_compat"]
 
-# Placeholder ids only. Do not put an account_id or any secret in this file.
-# The integrations lead sets MAPS_SERVER_KEY with `wrangler secret put`.
+# Do not put an account_id or any secret in this file.
+# MAPBOX_TOKEN is set with `wrangler secret put MAPBOX_TOKEN` (Directions and temporary geocoding).
+# The same token is the browser Search Box token. It is not committed.
+# Turnstile stays on. Set both Worker secrets; do not commit a site key:
+#   wrangler secret put TURNSTILE_SITE_KEY
+#   wrangler secret put TURNSTILE_SECRET
+# Public config reads TURNSTILE_SITE_KEY. Submit calls siteverify with TURNSTILE_SECRET.
+# ENVIRONMENT=local is the only mode that accepts a token when those secrets are unset.
+# Resend is not configured. EMAIL_ENABLED stays false. Payee handles stay unset.
 # This Worker owns host routing for apps/web (Workers Static Assets):
 #   book.centralpanotary.com serves the booking entry only.
 #   app.centralpanotary.com serves the admin entry only, behind Cloudflare Access.
@@ -20,11 +27,14 @@ EMAIL_ENABLED = "false"
 directory = "../web/assets"
 binding = "ASSETS"
 run_worker_first = true
+# drop-trailing-slash serves /book/index.html at /book and /admin/index.html at /admin.
+# The Worker must fetch those canonical paths. Fetching the index.html files
+# returns 307s that loop with the SPA rewrite.
 html_handling = "drop-trailing-slash"
 not_found_handling = "none"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "cpn-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "6f2a5e52-bf5c-42af-b36c-63b2b25be81c"
 migrations_dir = "migrations"

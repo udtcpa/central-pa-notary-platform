@@ -29,7 +29,7 @@ Schema: `docs/backend/SCHEMA.md` + `apps/api/migrations/`. Open items: `docs/bac
 
 ## 3. Key flows (D1 batches are atomic)
 
-**Submit (`POST /api/public/requests`)** — verify Turnstile → idempotency check → recompute quote (`computeQuote`) and compare with `preview_token` (409 `quote_stale` + fresh preview on mismatch) → one batch: upsert `customers` → `appointment_requests` (status `new_request`, actor `system`) → `quotes` → `quote_versions` v1 `draft` → `quote_line_items` → UPDATE v1 `sent` (+`snapshot_sha256`) → `quote_acceptances` (channel `booking_form`) → UPDATE v1 `accepted` (`own_acceptance`) → `quotes.current_version_id` → `marketing_consent_events` (if any) → `portal_tokens` (link) → `alarm_events` (one per active device; `{request_id}:{device_id}:new_request:1`; ASAP-only devices get `suppressed_mode` per settings, still recorded) → `notifications` (`request_acknowledgment`, status `suppressed`/`feature_flag_off` while the flag is off) → `audit_log`. After commit: send FCM (failures leave the request safely stored; cron re-alerts). Response 201 with `portal_url`. Status is **never** beyond `new_request`.
+**Submit (`POST /api/public/requests`)** — verify Turnstile → idempotency check → recompute quote (`computeQuote`) and compare with `preview_token` (409 `quote_stale` + fresh preview on mismatch) → one batch: upsert `customers` → `appointment_requests` (status `new_request`, actor `system`) → `quotes` → `quote_versions` v1 `draft` → `quote_line_items` → UPDATE v1 `sent` (+`snapshot_sha256`) → `quote_acceptances` (channel `booking_form`) → UPDATE v1 `accepted` (`own_acceptance`) → `quotes.current_version_id` → `marketing_consent_events` (if any) → `portal_tokens` (link) → `alarm_events` (one per active device; `{request_id}:{device_id}:new_request:1`; ASAP-only devices get `suppressed_mode` per settings, still recorded) → `notifications` (`request_acknowledgment`, status `suppressed`/`feature_flag_off` while the flag is off) → `audit_log`. After commit the request is stored. Alarm delivery is AlarmHub (device credential), not Firebase. Response 201 with `portal_url`. Status is **never** beyond `new_request`.
 
 **Revised quote** — admin `POST /api/admin/quotes/{id}/versions` with `send=true`. Server diffs vs accepted version → `is_material`.
 * *Material*: v(n) `sent`; request → `revised_quote_sent`; customer accepts in portal → batch: INSERT `quote_acceptances` → UPDATE prior `accepted→superseded` → UPDATE v(n) `accepted` (`own_acceptance`) → request `quote_accepted` (actor customer) → admin alarm/notification. Decline → v(n) `declined`, prior stays accepted.
@@ -39,7 +39,7 @@ Schema: `docs/backend/SCHEMA.md` + `apps/api/migrations/`. Open items: `docs/bac
 
 **Complete** — `action:"complete"` sets status and optional `appointment_outcomes` logistics. It creates **no** journal entry and asserts no notarial act (§22). Invoicing statutory lines requires explicit per-line `billing_confirmed_by_admin` (§8, test 34).
 
-**Alarms** — FCM data message carries `alarm_event_id`, `request_id`, `type`, `attempt`, `priority`. App reports via `POST /api/device/alerts/{id}/reports`; server keeps highest `status_rank` (sent 0, delivered 1, rang/suppressed_mode/suppressed_disabled/stale 2, snoozed 3, timed_out 4, acknowledged 5, opened 6; ties keep first); every report appended to `alarm_event_reports`. Cron (every minute, free tier) creates `realert` rows (`attempt+1`) for events below rank 5 per `alarm_settings`; FCM transport retries reuse the same row/key. Nothing in the device API can change request status.
+**Alarms** — AlarmHub delivers `alarm_event_id`, `request_id`, `type`, `attempt`, `priority` to a device enrolled with its device credential. App reports via `POST /api/device/alerts/{id}/reports`; server keeps highest `status_rank` (sent 0, delivered 1, rang/suppressed_mode/suppressed_disabled/stale 2, snoozed 3, timed_out 4, acknowledged 5, opened 6; ties keep first); every report appended to `alarm_event_reports`. Cron (every minute, free tier) creates `realert` rows (`attempt+1`) for events below rank 5 per `alarm_settings`; transport retries reuse the same row/key. Nothing in the device API can change request status. Enrollment does not accept a push token.
 
 **Device heartbeat (`POST /api/device/heartbeat`)** — body includes `app_version` and `permissions`. The permissions object keeps required booleans `notifications`, `full_screen`, `battery_exempt`, and `dnd_override`, and adds optional `channel_importance` (integer 0–5, Android `NotificationManager` importance of the alarm channel), `manufacturer` (string, max 64), and `api_level` (integer). The object is stored as-is in `devices.permissions_json`. These optional fields do not add columns.
 
@@ -195,7 +195,7 @@ Scheduled hooks (Workers Cron): `* * * * *` re-alerts + notification sender; `0 
 | Admin settings | PUT | `/api/admin/settings/feature-flags/{key}` | admin (owner) |  |  | Toggle flag |
 | Admin devices | GET | `/api/admin/devices` | admin (owner/admin/readonly) |  |  | Authorized devices |
 | Admin devices | POST | `/api/admin/devices/enrollment-codes` | admin (owner/admin) |  |  | Mint one-time enrollment code (10 min); shown once as code + QR |
-| Admin devices | POST | `/api/admin/devices/{device_id}/revoke` | admin (owner/admin) |  |  | Revoke device immediately (credential + FCM token unusable) |
+| Admin devices | POST | `/api/admin/devices/{device_id}/revoke` | admin (owner/admin) |  |  | Revoke device immediately (AlarmHub credential unusable) |
 | Admin devices | POST | `/api/admin/devices/{device_id}/test-alarm` | admin (owner/admin) |  | 6/min | Send test alarm (type=test, no request) |
 | Admin devices | GET | `/api/admin/alarm-events` | admin (owner/admin/readonly) |  |  | Notification history (alarm events + reports) |
 | Admin devices | GET | `/api/admin/qr-codes` | admin (owner/admin/readonly) |  |  | QR sign codes with tagged-request counts |
@@ -210,8 +210,7 @@ Scheduled hooks (Workers Cron): `* * * * *` re-alerts + notification sender; `0 
 | Admin audit | POST | `/api/admin/exports` | admin (owner) |  |  | Full business data export (D1 tables -> JSON/CSV in R2, signed download URL) |
 | Admin audit | GET | `/api/admin/exports/{backup_run_id}` | admin (owner) |  |  | Export status and a short-lived download URL |
 | Admin audit | GET | `/api/admin/backups` | admin (owner) |  |  | Backup/export/restore-test runs |
-| Device | POST | `/api/device/enroll` | public |  | 5/10min/IP | Exchange one-time enrollment code for a device credential |
-| Device | PUT | `/api/device/fcm-token` | device |  | 30/hour/device | Register/rotate FCM token |
+| Device | POST | `/api/device/enroll` | public |  | 5/10min/IP | Exchange one-time enrollment code for an AlarmHub device credential |
 | Device | POST | `/api/device/heartbeat` | device |  | 60/hour/device | Report app version / last seen; returns settings + availability mode |
 | Device | GET | `/api/device/settings` | device |  |  | Effective alarm settings for this device |
 | Device | GET | `/api/device/alerts/pending` | device |  | 120/hour/device | Alarm events for this device with status_rank < 5 (not yet acknowledged/opened) — used after reconnect/missed push |

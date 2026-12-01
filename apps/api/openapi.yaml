@@ -5530,7 +5530,7 @@ paths:
     post:
       tags:
       - Admin devices
-      summary: Revoke device immediately (credential + FCM token unusable)
+      summary: Revoke device immediately (AlarmHub credential unusable)
       operationId: post_api_admin_devices_device_id_revoke
       description: 'Roles: owner, admin.'
       security:
@@ -6284,9 +6284,10 @@ paths:
     post:
       tags:
       - Device
-      summary: Exchange one-time enrollment code for a device credential
+      summary: Exchange one-time enrollment code for an AlarmHub device credential
       operationId: post_api_device_enroll
-      description: 'enrolled_by_user_id is copied from device_enrollment_codes.created_by_user_id. Code is single-use and expires. Rate limit: 5/10min/IP.'
+      description: 'Enrollment uses the AlarmHub device credential only. A push-token field is rejected. enrolled_by_user_id is copied from device_enrollment_codes.created_by_user_id. Code is single-use
+        and expires. Rate limit: 5/10min/IP.'
       security: []
       x-rate-limit: 5/10min/IP
       requestBody:
@@ -6301,8 +6302,6 @@ paths:
                   minLength: 8
                 label:
                   type: string
-                fcm_token:
-                  type: string
                 app_version:
                   type: string
                 os_version:
@@ -6312,7 +6311,6 @@ paths:
               additionalProperties: false
               required:
               - enrollment_code
-              - fcm_token
       responses:
         '201':
           description: OK
@@ -6327,62 +6325,12 @@ paths:
                     description: ULID
                   device_credential:
                     type: string
-                    description: 'Shown once; store in Android Keystore. Sent as Authorization: Device <credential>'
+                    description: 'Shown once; store in Android Keystore. Sent as Authorization: Bearer <credential>. This is the AlarmHub device token.'
                   settings:
                     $ref: '#/components/schemas/AlarmSettings'
                 additionalProperties: false
         '400':
           $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/Validation'
-        '429':
-          $ref: '#/components/responses/RateLimited'
-  /api/device/fcm-token:
-    put:
-      tags:
-      - Device
-      summary: Register/rotate FCM token
-      operationId: put_api_device_fcm_token
-      description: 'Rate limit: 30/hour/device.'
-      security:
-      - deviceCredential: []
-      x-rate-limit: 30/hour/device
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                fcm_token:
-                  type: string
-              additionalProperties: false
-              required:
-              - fcm_token
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  ok:
-                    type: boolean
-                    const: true
-                additionalProperties: false
-                required:
-                - ok
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -9864,8 +9812,6 @@ components:
             format: date-time
             description: ISO-8601 UTC
           - type: 'null'
-        has_fcm_token:
-          type: boolean
       additionalProperties: false
     AlarmStatus:
       type: string

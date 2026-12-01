@@ -32,6 +32,9 @@ importers:
       '@central-pa-notary/print':
         specifier: workspace:*
         version: link:../../packages/print
+      '@central-pa-notary/quote-engine':
+        specifier: workspace:*
+        version: link:../../packages/quote-engine
       hono:
         specifier: ^4.10.7
         version: 4.13.19
