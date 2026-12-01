@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { BookingApp } from './booking/BookingApp';
+import { buildPreviewBody, emptyDraft } from './booking/draft';
 import { AdminApp } from './admin/AdminApp';
 import {
   meetupOver991,
@@ -51,7 +52,8 @@ describe('section 23 client flows', () => {
     await user.click(await screen.findByRole('button', { name: /ASAP/ }));
     await user.type(screen.getByLabelText('Address'), '100 Main St, Altoona, PA');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
-    await user.type(screen.getByLabelText('Document description'), 'Deed');
+    const documents = screen.getByRole('group', { name: 'Documents' });
+    await user.click(within(documents).getByRole('button', { name: 'Acknowledgment' }));
     expect(await screen.findByText(/Estimate \(preliminary\)/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'See your estimate' }));
     expect(await screen.findByRole('heading', { name: 'Price estimate' })).toBeInTheDocument();
@@ -90,6 +92,65 @@ describe('section 23 client flows', () => {
     expect(ALTOONA_16602.lng).toBeLessThan(-78);
     expect(ALTOONA_16602.lat).toBeGreaterThan(40);
     expect(ALTOONA_16602.lat).toBeLessThan(41);
+  });
+
+  it('lists spec documents and every notarial act, and sends those acts without a client price', async () => {
+    const user = userEvent.setup();
+    renderBooking('/');
+    await user.click(await screen.findByRole('button', { name: /Mobile Notary/ }));
+    await user.click(await screen.findByRole('button', { name: /ASAP/ }));
+    await user.type(screen.getByLabelText('Address'), '100 Main St, Altoona, PA');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    const documents = screen.getByRole('group', { name: 'Documents' });
+    const acts = screen.getByRole('group', { name: 'Notarial acts' });
+    for (const name of [
+      'Acknowledgment',
+      'Oath or affirmation',
+      'Verification on oath or affirmation',
+      'Witnessing or attesting signature',
+      'Certified copy or deposition',
+      'Protest of negotiable instrument',
+      'Title notarization',
+      'Something else',
+    ]) {
+      expect(within(documents).getByRole('button', { name })).toBeInTheDocument();
+    }
+    for (const name of [
+      'Acknowledgment',
+      'Administering oath or affirmation',
+      'Verification on oath or affirmation',
+      'Witnessing or attesting signature',
+      'Certifying or attesting copy or deposition',
+      'Protest of negotiable instrument',
+      'Not sure',
+    ]) {
+      expect(within(acts).getByRole('button', { name })).toBeInTheDocument();
+    }
+    await user.click(within(documents).getByRole('button', { name: 'Something else' }));
+    await user.type(screen.getByLabelText('Describe the document'), 'School permission form');
+    await user.click(
+      within(acts).getByRole('button', { name: 'Administering oath or affirmation' }),
+    );
+    const body = buildPreviewBody(
+      {
+        ...emptyDraft(),
+        service_type: 'mobile',
+        documents: ['title_notarization', 'custom', 'oath_affirmation'],
+        custom_document: 'School permission form',
+        acts: ['oath_affirmation', 'verification_on_oath'],
+        signers: 2,
+      },
+      '',
+    );
+    expect(body.quote_input.documents_count).toBe(3);
+    expect(body.quote_input.acts).toEqual({
+      kind: 'known',
+      acts: [
+        { act_type: 'oath_affirmation', individuals: 2 },
+        { act_type: 'verification_on_oath', individuals: 2 },
+      ],
+    });
+    expect(JSON.stringify(body)).not.toMatch(/amount_cents|unit_rate/);
   });
 
   it('does not offer already being at the location', async () => {

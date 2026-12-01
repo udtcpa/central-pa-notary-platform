@@ -1,14 +1,24 @@
 import type { Schemas } from '@central-pa-notary/api-client/public';
+import {
+  actEntries,
+  documentDescription,
+  documentsCount,
+  type ActId,
+  type DocumentId,
+} from './choices';
 
 export interface Draft {
   service_type: Schemas['ServiceType'] | null;
   timing_type: Schemas['TimingType'] | null;
   requested_start_at: string;
   address: string;
+  documents: DocumentId[];
+  custom_document: string;
   document_description: string;
   signers: number;
   signers_unsure: boolean;
-  act: 'acknowledgment' | 'not_sure';
+  acts: ActId[];
+  act_unsure: boolean;
   full_legal_name: string;
   mobile_phone: string;
   email: string;
@@ -24,10 +34,13 @@ export const emptyDraft = (): Draft => ({
   timing_type: null,
   requested_start_at: '',
   address: '',
+  documents: [],
+  custom_document: '',
   document_description: '',
   signers: 1,
   signers_unsure: false,
-  act: 'acknowledgment',
+  acts: [],
+  act_unsure: false,
   full_legal_name: '',
   mobile_phone: '',
   email: '',
@@ -43,7 +56,20 @@ const KEY = 'cpn.booking.draft';
 export function loadDraft(): Draft {
   try {
     const raw = sessionStorage.getItem(KEY);
-    return raw ? { ...emptyDraft(), ...(JSON.parse(raw) as Draft) } : emptyDraft();
+    if (!raw) return emptyDraft();
+    const parsed = JSON.parse(raw) as Partial<Draft> & { act?: string };
+    const draft = { ...emptyDraft(), ...parsed };
+    if (!Array.isArray(parsed.documents)) {
+      const previous = parsed.document_description?.trim() ?? '';
+      draft.documents = previous ? ['custom'] : [];
+      draft.custom_document = previous;
+    }
+    if (!Array.isArray(parsed.acts)) {
+      draft.acts = parsed.act === 'acknowledgment' ? ['acknowledgment'] : [];
+      draft.act_unsure = parsed.act === 'not_sure';
+    }
+    draft.document_description = documentDescription(draft);
+    return draft;
   } catch {
     return emptyDraft();
   }
@@ -84,19 +110,18 @@ export function buildPreviewBody(draft: Draft, specialLocationId: string) {
     },
     quote_input: {
       service_type: service,
-      documents_count: 1,
+      documents_count: documentsCount(draft),
       signers_expected: draft.signers_unsure ? null : draft.signers,
       acts:
-        draft.act === 'not_sure'
-          ? { kind: 'not_sure' as const, description: draft.document_description }
+        draft.act_unsure || draft.acts.length === 0
+          ? { kind: 'not_sure' as const, description: documentDescription(draft) }
           : {
               kind: 'known' as const,
-              acts: [
-                {
-                  act_type: 'acknowledgment' as const,
-                  certificates: [{ individuals: draft.signers }],
-                },
-              ],
+              acts: actEntries(
+                draft.acts,
+                draft.signers_unsure ? null : draft.signers,
+                service === 'ron',
+              ),
             },
     },
   };

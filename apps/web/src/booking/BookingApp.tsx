@@ -34,6 +34,13 @@ import { Button, Card, Field, Select } from '@central-pa-notary/ui';
 import { AddressSearch } from '../maps/AddressSearch';
 import { mapboxTokenFromConfig } from '../maps/provider';
 import { ApiErrorNotice } from '../shared/errors';
+import {
+  DOCUMENT_CHOICES,
+  documentDescription,
+  NOTARIAL_ACTS,
+  toggleAct,
+  toggleDocument,
+} from './choices';
 import { buildPreviewBody, clearDraft, loadDraft, saveDraft, type Draft } from './draft';
 import { PortalRoutes } from '../portal/PortalRoutes';
 
@@ -280,11 +287,34 @@ function DetailsStep() {
     <div>
       <p className="step-label">Step 4</p>
       <h1>Appointment details</h1>
-      <Field
-        label="Document description"
-        value={draft.document_description}
-        onChange={(event) => update({ document_description: event.target.value })}
-      />
+      <h2>Documents</h2>
+      <div className="choice-list" role="group" aria-label="Documents">
+        {DOCUMENT_CHOICES.map((choice) => (
+          <Button
+            className="choice"
+            key={choice.id}
+            type="button"
+            variant="secondary"
+            aria-pressed={draft.documents.includes(choice.id)}
+            onClick={() => update(toggleDocument(draft, choice.id))}
+          >
+            {choice.label}
+          </Button>
+        ))}
+      </div>
+      {draft.documents.includes('custom') ? (
+        <Field
+          label="Describe the document"
+          value={draft.custom_document}
+          onChange={(event) => {
+            const custom_document = event.target.value;
+            update({
+              custom_document,
+              document_description: documentDescription({ ...draft, custom_document }),
+            });
+          }}
+        />
+      ) : null}
       <Field
         label="How many people need to sign?"
         type="number"
@@ -292,14 +322,30 @@ function DetailsStep() {
         value={draft.signers}
         onChange={(event) => update({ signers: Number(event.target.value) })}
       />
-      <Select
-        label="Notarial act"
-        value={draft.act}
-        onChange={(event) => update({ act: event.target.value as Draft['act'] })}
-      >
-        <option value="acknowledgment">Acknowledgment</option>
-        <option value="not_sure">Not sure</option>
-      </Select>
+      <h2>Notarial acts</h2>
+      <div className="choice-list" role="group" aria-label="Notarial acts">
+        {NOTARIAL_ACTS.map((act) => (
+          <Button
+            className="choice"
+            key={act.id}
+            type="button"
+            variant="secondary"
+            aria-pressed={draft.acts.includes(act.id)}
+            onClick={() => update(toggleAct(draft, act.id))}
+          >
+            {act.label}
+          </Button>
+        ))}
+        <Button
+          className="choice"
+          type="button"
+          variant="secondary"
+          aria-pressed={draft.act_unsure}
+          onClick={() => update(toggleAct(draft, 'not_sure'))}
+        >
+          Not sure
+        </Button>
+      </div>
       {preview.data ? (
         <QuoteLineItems
           lineItems={preview.data.line_items}
@@ -314,7 +360,11 @@ function DetailsStep() {
         className="next-step"
         type="button"
         onClick={() => navigate('/book/estimate')}
-        disabled={!draft.document_description.trim() || !preview.data}
+        disabled={
+          !documentDescription(draft).trim() ||
+          (!draft.act_unsure && draft.acts.length === 0) ||
+          !preview.data
+        }
       >
         See your estimate
       </Button>
@@ -342,7 +392,7 @@ function EstimateStep() {
       return result.data;
     },
   });
-  if (!draft.service_type || !draft.document_description.trim())
+  if (!draft.service_type || !documentDescription(draft).trim())
     return <Navigate to="/book/details" replace />;
   return (
     <div>
@@ -470,7 +520,7 @@ function ReviewStep() {
         email: draft.email,
         requester_role: draft.requester_role,
       },
-      document_description: draft.document_description,
+      document_description: documentDescription(draft),
       acceptance: signature,
       marketing_consent: draft.marketing_consent,
       turnstile_token: token,

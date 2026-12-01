@@ -82,6 +82,17 @@ a {
   text-align: left;
 }
 
+.cpn-btn.choice[aria-pressed='true'] {
+  background: var(--cpn-ink);
+  color: white;
+  border-color: var(--cpn-ink);
+}
+
+.screen h2 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1.05rem;
+}
+
 .service-card {
   display: grid;
   gap: 0.25rem;
