@@ -32,6 +32,7 @@ import {
 } from '@central-pa-notary/domain-ui';
 import { Button, Card, Field, Select } from '@central-pa-notary/ui';
 import { AddressSearch } from '../maps/AddressSearch';
+import { mapboxTokenFromConfig } from '../maps/provider';
 import { ApiErrorNotice } from '../shared/errors';
 import { buildPreviewBody, clearDraft, loadDraft, saveDraft, type Draft } from './draft';
 import { PortalRoutes } from '../portal/PortalRoutes';
@@ -185,10 +186,7 @@ function TimeStep() {
   const navigate = useNavigate();
   const config = useConfig();
   if (!draft.service_type) return <Navigate to="/" replace />;
-  const options =
-    draft.service_type === 'ultimate_detailing' && draft.source === 'qr'
-      ? (['asap', 'already_here', 'future'] as const)
-      : (['asap', 'already_here', 'later_today', 'future'] as const);
+  const options = ['asap', 'later_today', 'future'] as const;
   return (
     <div>
       <p className="step-label">Step 2</p>
@@ -244,6 +242,7 @@ function LocationStep() {
       <AddressSearch
         label="Address"
         value={address}
+        token={mapboxTokenFromConfig(config.data)}
         readOnly={locked}
         onChange={(value) => update({ address: value, special_location_id: special?.id ?? '' })}
       />

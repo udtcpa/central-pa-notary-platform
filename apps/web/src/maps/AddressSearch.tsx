@@ -10,14 +10,16 @@ export function AddressSearch({
   label,
   value,
   onChange,
+  token,
   readOnly = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  token?: string | null;
   readOnly?: boolean;
 }) {
-  const maps = mapsProvider();
+  const maps = mapsProvider(token);
   if (readOnly || maps.name === 'stub' || !maps.token) {
     return (
       <Field

@@ -24,7 +24,7 @@ pnpm --filter @central-pa-notary/web dev:admin     # http://127.0.0.1:5174
 
 ## Maps
 
-Browser Mapbox Search Box only. There is no Google Maps SDK and no Mapbox map, directions, or geocoding client. The public token is `VITE_MAPBOX_ACCESS_TOKEN` in the environment that builds the static files. It is not committed. Mapbox does not have a separate Search Box scope, so this one public token is enough. URL restriction comes later. Until the variable is set, the location step is an address field and no map is shown.
+Browser Mapbox Search Box only. There is no Google Maps SDK and no Mapbox map, directions, or geocoding client. The location step reads `mapbox_public_token` from `GET /api/public/config` and does not commit that token. As the customer types, Search Box shows suggestions and the selected address fills the field. Until the config value is set, the location step is an address field and no map is shown.
 
 ## Stubs
 

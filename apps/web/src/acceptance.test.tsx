@@ -13,7 +13,7 @@ import {
   waitingQuote,
 } from '@central-pa-notary/api-client/fixtures';
 import { QuoteLineItems } from '@central-pa-notary/domain-ui';
-import { mapsProvider } from './maps/provider';
+import { mapboxTokenFromConfig, mapsProvider } from './maps/provider';
 import { isWrongHost } from './shared/host';
 
 function renderBooking(path = '/') {
@@ -78,9 +78,23 @@ describe('section 23 client flows', () => {
     expect(document.body.textContent ?? '').not.toMatch(/Monday/);
   });
 
-  it('stubs the map to an address field when no Mapbox token is set', () => {
-    expect(mapsProvider('')).toEqual({ name: 'stub', token: null });
+  it('reads the Mapbox public token from config and stubs the address field when it is missing', () => {
+    expect(mapboxTokenFromConfig(null)).toBeNull();
+    expect(mapboxTokenFromConfig({})).toBeNull();
+    expect(mapboxTokenFromConfig({ mapbox_public_token: '  ' })).toBeNull();
+    expect(mapboxTokenFromConfig({ mapbox_public_token: ' pk.example ' })).toBe('pk.example');
+    expect(mapsProvider(null)).toEqual({ name: 'stub', token: null });
     expect(mapsProvider('pk.example')).toEqual({ name: 'mapbox', token: 'pk.example' });
+  });
+
+  it('does not offer already being at the location', async () => {
+    const user = userEvent.setup();
+    renderBooking('/');
+    await user.click(await screen.findByRole('button', { name: /Mobile Notary/ }));
+    expect(await screen.findByRole('button', { name: /ASAP/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Already at the Requested Location/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('shows the approved server amounts for the meetup jump, scanning, waiting, and one protest e-fee', () => {
