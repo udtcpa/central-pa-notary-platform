@@ -49,6 +49,7 @@ jobs:
         run: |
           node --experimental-strip-types packages/quote-engine/src/compute.test.ts
           node --experimental-strip-types apps/api/tests/section23.test.ts
+          node --experimental-strip-types apps/api/tests/booking-assets.test.ts
 
       - name: Apply migrations and seed to local D1
         run: bash apps/api/tests/d1_local_check.sh

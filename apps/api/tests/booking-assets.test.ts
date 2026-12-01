@@ -1,0 +1,47 @@
+/**
+ * Booking static files: /assets/* pass through, other booking paths stay the SPA entry.
+ * Run: node --experimental-strip-types apps/api/tests/booking-assets.test.ts
+ */
+import assert from 'node:assert/strict';
+import app from '../src/index.ts';
+
+const fetched: string[] = [];
+const env = {
+  EMAIL_ENABLED: 'false',
+  ASSETS: {
+    fetch(request: Request) {
+      const path = new URL(request.url).pathname;
+      fetched.push(path);
+      const type = path.endsWith('.js')
+        ? 'text/javascript'
+        : path.endsWith('.css')
+          ? 'text/css'
+          : 'text/html';
+      return Promise.resolve(new Response(path, { headers: { 'content-type': type } }));
+    },
+  },
+};
+
+const html = await app.request('http://book.centralpanotary.com/r/abc', {}, env);
+assert.equal(html.status, 200);
+assert.equal(html.headers.get('content-type'), 'text/html');
+assert.equal(await html.text(), '/book/index.html');
+
+const script = await app.request(
+  'http://book.centralpanotary.com/assets/booking-COKCfjWK.js',
+  {},
+  env,
+);
+assert.equal(script.status, 200);
+assert.equal(script.headers.get('content-type'), 'text/javascript');
+assert.equal(await script.text(), '/assets/booking-COKCfjWK.js');
+
+const workersDev = await app.request(
+  'http://cpn-api.mrnotarysigning.workers.dev/assets/booking-COKCfjWK.js',
+  {},
+  env,
+);
+assert.equal(workersDev.status, 404);
+assert.deepEqual(fetched, ['/book/index.html', '/assets/booking-COKCfjWK.js']);
+
+console.log('booking asset routing passed');

@@ -53,11 +53,20 @@ mountPublic(app as never);
 mountAdmin(app as never);
 
 /** Booking HTML is only for the public host. Admin HTML is only for the Access-protected host. */
-function htmlEntry(host: string): '/book/index.html' | '/admin/index.html' | null {
+export function htmlEntry(host: string): '/book/index.html' | '/admin/index.html' | null {
   const name = host.split(':')[0];
   if (name === 'book.centralpanotary.com') return '/book/index.html';
   if (name === 'app.centralpanotary.com') return '/admin/index.html';
   return null;
+}
+
+/** Hashed booking files stay on /assets/*. Every other booking path is the SPA entry. */
+export function staticPath(host: string, path: string): string | null {
+  const entry = htmlEntry(host);
+  if (!entry) return null;
+  if (entry === '/book/index.html' && (path === '/assets' || path.startsWith('/assets/')))
+    return path;
+  return entry;
 }
 
 app.all('*', async (c) => {
@@ -65,12 +74,14 @@ app.all('*', async (c) => {
   if (path.startsWith('/api') || path.startsWith('/q/') || path === '/q') {
     return c.json({ error: { code: 'not_found', message: 'Not found' } }, 404);
   }
-  const entry = htmlEntry(c.req.header('host') ?? '');
-  if (!entry) {
+  const host = c.req.header('host') || new URL(c.req.url).host;
+  const assetPath = staticPath(host, path);
+  if (!assetPath) {
     return c.json({ error: { code: 'not_found', message: 'Not found' } }, 404);
   }
   if (!c.env.ASSETS) return c.json({ error: { code: 'not_found', message: 'Not found' } }, 404);
-  const url = new URL(entry, c.req.url);
+  const url = new URL(c.req.url);
+  url.pathname = assetPath;
   return c.env.ASSETS.fetch(new Request(url.toString(), c.req.raw));
 });
 

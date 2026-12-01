@@ -6,3 +6,4 @@ docs
 apps/api/migrations
 apps/api/seeds
 apps/api/openapi.yaml
+apps/web/assets/assets
